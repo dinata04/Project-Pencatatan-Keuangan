@@ -1,0 +1,546 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { POCKET_THEMES } from '@/data/seed';
+import {
+  formatDateID,
+  formatRp,
+  getTotalGoldBuyCost,
+  getTotalGoldGrams,
+  getTotalGoldValue,
+  getTotalSavings,
+} from '@/lib/format';
+import { useApp } from '@/context/AppContext';
+import { Icon } from '@/components/ui/Icon';
+import type { GoldBrand } from '@/types/finance';
+
+const MONTHS = [
+  { key: '2026-07', label: 'Jul' },
+  { key: '2026-08', label: 'Agu' },
+  { key: '2026-09', label: 'Sep' },
+  { key: '2026-10', label: 'Okt' },
+  { key: '2026-11', label: 'Nov' },
+  { key: '2026-12', label: 'Des' },
+];
+
+export default function DashboardPage() {
+  const { state } = useApp();
+
+  const totalSavings = getTotalSavings(state.pockets);
+  const totalGold = getTotalGoldValue(state.golds, state.goldPrices);
+  const totalNetWorth = totalSavings + totalGold;
+  const totalGrams = getTotalGoldGrams(state.golds);
+  const goldCost = getTotalGoldBuyCost(state.golds);
+  const goldDiff = totalGold - goldCost;
+  const goldPct = goldCost > 0 ? ((goldDiff / goldCost) * 100).toFixed(1) : '0.0';
+  const goldPos = goldDiff >= 0;
+
+  const decTx = state.transactions.filter((t) => t.date && t.date.startsWith('2026-12'));
+  const monthIn = decTx
+    .filter((t) => t.type === 'income')
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const monthOut = decTx
+    .filter((t) => t.type === 'expense')
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const surplus = monthIn - monthOut;
+
+  const monthlyStats = MONTHS.map((m) => {
+    const list = state.transactions.filter((t) => t.date && t.date.startsWith(m.key));
+    return {
+      key: m.key,
+      label: m.label,
+      inc: list.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0),
+      exp: list.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0),
+    };
+  });
+  const maxBar = Math.max(1, ...monthlyStats.map((x) => Math.max(x.inc, x.exp)));
+
+  const cashPct = totalNetWorth > 0 ? (totalSavings / totalNetWorth) * 100 : 100;
+  const goldSharePct = totalNetWorth > 0 ? (totalGold / totalNetWorth) * 100 : 0;
+  const radius = 58;
+  const circumference = 2 * Math.PI * radius;
+  const cashStroke = (cashPct / 100) * circumference;
+  const goldStroke = (goldSharePct / 100) * circumference;
+
+  const recentTransactions = [...state.transactions]
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    .slice(0, 5);
+
+  return (
+    <div className="stack-section">
+      {/* SECTION 1: TOTAL ASET KITA (STATIC, NO BUTTONS, NO LINKS) */}
+      <section className="hero-networth">
+        <div className="hero-label">Total Aset Kita</div>
+        <div className="hero-amount tabular-nums">{formatRp(totalNetWorth)}</div>
+        <div className="hero-pills">
+          <span className={`pill ${surplus >= 0 ? 'pill-mint' : 'pill-rose'} tabular-nums`}>
+            Surplus Des 2026: {surplus >= 0 ? '+' : ''}
+            {formatRp(surplus)}
+          </span>
+          <span className="pill pill-white tabular-nums">{state.pockets.length} Kantong Aktif</span>
+          <span className="pill pill-white tabular-nums">{totalGrams.toFixed(2)} gr Emas</span>
+        </div>
+      </section>
+
+      {/* SECTION 2: ASET EMAS (DIRECTLY BELOW TOTAL ASET KITA, STATIC) */}
+      <section className="gold-dashboard-card">
+        <div>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '8px',
+              marginBottom: '6px',
+            }}
+          >
+            <span className="pill pill-gold">Aset Emas</span>
+            <span className="pill pill-white" style={{ fontSize: '12.5px' }}>
+              <span className="role-dot dot-pulse" style={{ background: 'var(--emerald)' }} />
+              Live • {state.goldLastUpdated}
+            </span>
+          </div>
+          <div className="kpi-value tabular-nums" style={{ fontSize: '28px' }}>
+            {formatRp(totalGold)}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '10px',
+              marginTop: '8px',
+            }}
+          >
+            <span
+              style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-body)' }}
+              className="tabular-nums"
+            >
+              Total {totalGrams.toFixed(2)} gram
+            </span>
+            <span className={`pill tabular-nums ${goldPos ? 'pill-mint' : 'pill-rose'}`}>
+              {goldPos ? '+' : ''}
+              {formatRp(goldDiff)} ({goldPos ? '+' : ''}
+              {goldPct}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="gold-dash-prices">
+          {(Object.entries(state.goldPrices) as Array<[GoldBrand, number]>).map(
+            ([brand, price]) => (
+              <div key={brand} className="gold-price-pill">
+                <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--gold-600)' }}>
+                  {brand}
+                </div>
+                <div
+                  className="tabular-nums"
+                  style={{
+                    fontSize: '14.5px',
+                    fontWeight: 800,
+                    color: 'var(--text-jet)',
+                    marginTop: '2px',
+                  }}
+                >
+                  {formatRp(price)}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>per gram</div>
+              </div>
+            )
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 3: PEMASUKAN & PENGELUARAN (SIDE-BY-SIDE 2 COLUMNS, STATIC) */}
+      <section className="cashflow-split">
+        <div className="cashflow-card">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <span className="kpi-label">Pemasukan Bulan Ini</span>
+            <div
+              className="icon-box theme-mint"
+              style={{ width: '36px', height: '36px', borderRadius: '12px' }}
+            >
+              <Icon name="arrowDown" className="ico-btn" />
+            </div>
+          </div>
+          <div className="kpi-value tabular-nums" style={{ color: 'var(--emerald)' }}>
+            {formatRp(monthIn)}
+          </div>
+          <div className="kpi-foot">Desember 2026</div>
+        </div>
+
+        <div className="cashflow-card">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <span className="kpi-label">Pengeluaran Bulan Ini</span>
+            <div
+              className="icon-box theme-rose"
+              style={{ width: '36px', height: '36px', borderRadius: '12px' }}
+            >
+              <Icon name="arrowUp" className="ico-btn" />
+            </div>
+          </div>
+          <div className="kpi-value tabular-nums" style={{ color: 'var(--rose-600)' }}>
+            {formatRp(monthOut)}
+          </div>
+          <div className="kpi-foot">Desember 2026</div>
+        </div>
+      </section>
+
+      {/* SECTION 4: CHARTS (ARUS KAS 6 BULAN & KOMPOSISI ASET, STATIC) */}
+      <section className="grid-charts">
+        <div className="card">
+          <div className="section-head" style={{ marginBottom: '10px' }}>
+            <div>
+              <h3 className="section-title">Arus Kas 6 Bulan Terakhir</h3>
+              <p className="section-sub">Perbandingan pemasukan &amp; pengeluaran keluarga</p>
+            </div>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '13px', fontWeight: 700 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: 'var(--emerald)',
+                }}
+              >
+                <span
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '3px',
+                    background: 'var(--emerald)',
+                  }}
+                />
+                Masuk
+              </span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: 'var(--rose-600)',
+                }}
+              >
+                <span
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '3px',
+                    background: 'var(--rose-600)',
+                  }}
+                />
+                Keluar
+              </span>
+            </div>
+          </div>
+
+          <div className="bar-chart">
+            {monthlyStats.map((m) => {
+              const hIn = Math.max(4, Math.round((m.inc / maxBar) * 145));
+              const hOut = Math.max(4, Math.round((m.exp / maxBar) * 145));
+              return (
+                <div key={m.key} className="bar-col">
+                  <div className="bar-pair">
+                    <div
+                      className="bar-stick bar-in"
+                      style={{ height: `${hIn}px` }}
+                      title={`Masuk ${m.label}: ${formatRp(m.inc)}`}
+                    />
+                    <div
+                      className="bar-stick bar-out"
+                      style={{ height: `${hOut}px` }}
+                      title={`Keluar ${m.label}: ${formatRp(m.exp)}`}
+                    />
+                  </div>
+                  <span className="bar-month">{m.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="card">
+          <h3 className="section-title">Komposisi Aset</h3>
+          <p className="section-sub">Proporsi tabungan tunai vs emas</p>
+
+          <div className="donut-wrap" style={{ marginTop: '12px' }}>
+            <svg width="148" height="148" viewBox="0 0 148 148" aria-label="Grafik Komposisi Aset">
+              <circle cx="74" cy="74" r={radius} fill="none" stroke="#F1F4F9" strokeWidth="18" />
+              <circle
+                cx="74"
+                cy="74"
+                r={radius}
+                fill="none"
+                stroke="#059669"
+                strokeWidth="18"
+                strokeDasharray={`${cashStroke} ${circumference}`}
+                transform="rotate(-90 74 74)"
+              />
+              <circle
+                cx="74"
+                cy="74"
+                r={radius}
+                fill="none"
+                stroke="#D97706"
+                strokeWidth="18"
+                strokeDasharray={`${goldStroke} ${circumference}`}
+                strokeDashoffset={-cashStroke}
+                transform="rotate(-90 74 74)"
+              />
+              <text x="74" y="70" textAnchor="middle" fontSize="12" fontWeight="700" fill="#64748B">
+                Total
+              </text>
+              <text x="74" y="88" textAnchor="middle" fontSize="14" fontWeight="800" fill="#111827">
+                100%
+              </text>
+            </svg>
+
+            <div className="donut-legend">
+              <div className="legend-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <span
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '50%',
+                      background: 'var(--emerald)',
+                    }}
+                  />
+                  Tabungan Tunai
+                </span>
+                <span className="tabular-nums" style={{ fontWeight: 800 }}>
+                  {cashPct.toFixed(1)}%
+                </span>
+              </div>
+              <div className="legend-row">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  <span
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '50%',
+                      background: 'var(--gold-600)',
+                    }}
+                  />
+                  Emas Batangan
+                </span>
+                <span className="tabular-nums" style={{ fontWeight: 800 }}>
+                  {goldSharePct.toFixed(1)}%
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 5: KANTONG TABUNGAN KELUARGA (STATIC CARDS) */}
+      <section>
+        <div className="section-head">
+          <div>
+            <h3 className="section-title">Kantong Tabungan Keluarga</h3>
+            <p className="section-sub">Ringkasan saldo dan progres target setiap pos tabungan</p>
+          </div>
+        </div>
+
+        <div className="grid-pockets">
+          {state.pockets.length === 0 ? (
+            <div className="card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '28px' }}>
+              <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-body)' }}>
+                Belum ada kantong tabungan di database.
+              </div>
+              <div style={{ fontSize: '13.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Buka menu <strong>Kantong Tabungan</strong> untuk membuat kantong pertama Anda.
+              </div>
+            </div>
+          ) : state.pockets.map((p) => {
+            const th = POCKET_THEMES[p.theme] || POCKET_THEMES.mint;
+            const pct = p.target > 0 ? Math.min(100, Math.round((p.balance / p.target) * 100)) : 0;
+            return (
+              <div key={p.id} className="pocket-card">
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      marginBottom: '14px',
+                    }}
+                  >
+                    <div className={`icon-box ${th.cls}`}>
+                      <Icon name={p.icon} className="ico-card" />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-jet)' }}>
+                        {p.name}
+                      </div>
+                      <div style={{ fontSize: '13.5px', color: 'var(--text-muted)' }}>
+                        {p.desc || 'Tabungan keluarga'}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    className="tabular-nums"
+                    style={{ fontSize: '23px', fontWeight: 800, color: 'var(--text-jet)' }}
+                  >
+                    {formatRp(p.balance)}
+                  </div>
+                </div>
+
+                {p.target > 0 ? (
+                  <div style={{ marginTop: '14px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <span className="tabular-nums">Target: {formatRp(p.target)}</span>
+                      <span className="tabular-nums" style={{ color: 'var(--text-jet)' }}>
+                        {pct}%
+                      </span>
+                    </div>
+                    <div className="progress-track">
+                      <div className={`progress-fill ${th.bar}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '14px', fontSize: '13px', color: 'var(--text-muted)' }}>
+                    Tanpa target nominal
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 6: 5 RIWAYAT TRANSAKSI TERBARU */}
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <h3 className="section-title">Riwayat Transaksi Terbaru</h3>
+            <p className="section-sub">5 mutasi terakhir berdasarkan tanggal terbaru</p>
+          </div>
+          <Link href="/transactions" className="btn btn-subtle btn-sm">
+            <span>Lihat Semua</span>
+            <Icon name="chevronRight" className="ico-action" />
+          </Link>
+        </div>
+
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Kategori &amp; Deskripsi</th>
+                <th>Kantong</th>
+                <th>Penginput</th>
+                <th className="text-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentTransactions.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="text-center"
+                    style={{ padding: '28px', color: 'var(--text-muted)' }}
+                  >
+                    Belum ada riwayat transaksi.
+                  </td>
+                </tr>
+              ) : (
+                recentTransactions.map((t) => {
+                  const pocket = state.pockets.find((p) => p.id === t.pocketId);
+                  const author = state.users.find((u) => u.id === t.userId);
+                  const isTransfer = t.type === 'transfer_in' || t.type === 'transfer_out';
+                  const isInflow = t.type === 'income' || t.type === 'transfer_in';
+                  const pillCls = isTransfer
+                    ? 'pill-lavender'
+                    : isInflow
+                      ? 'pill-mint'
+                      : 'pill-rose';
+
+                  return (
+                    <tr key={t.id}>
+                      <td
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: 600,
+                          color: 'var(--text-body)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {formatDateID(t.date)}
+                      </td>
+                      <td>
+                        <span className={`pill ${pillCls}`} style={{ marginBottom: '5px' }}>
+                          {t.category}
+                        </span>
+                        <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-jet)' }}>
+                          {t.note}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-body)' }}>
+                        {pocket?.name || t.pocketName || 'Umum'}
+                      </td>
+                      <td>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <span
+                            className="avatar avatar-sm"
+                            style={{
+                              background: 'var(--lavender-100)',
+                              color: 'var(--lavender-600)',
+                            }}
+                          >
+                            {author?.initials || 'AG'}
+                          </span>
+                          <span style={{ fontSize: '14px', fontWeight: 600 }}>
+                            {author?.name || t.userName || 'Anggota'}
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        className="text-right tabular-nums"
+                        style={{
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap',
+                          color: isTransfer
+                            ? 'var(--lavender-600)'
+                            : isInflow
+                              ? 'var(--emerald)'
+                              : 'var(--rose-600)',
+                        }}
+                      >
+                        {isInflow ? '+' : '-'}
+                        {formatRp(t.amount)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
