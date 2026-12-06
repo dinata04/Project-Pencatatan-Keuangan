@@ -1,9 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-let cachedClient: SupabaseClient | null = null;
+const globalForSupabase = globalThis as typeof globalThis & {
+  __ckSupabaseAdmin?: SupabaseClient;
+};
 
 export function getSupabaseAdmin(): SupabaseClient {
-  if (cachedClient) return cachedClient;
+  if (globalForSupabase.__ckSupabaseAdmin) return globalForSupabase.__ckSupabaseAdmin;
 
   const url =
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -27,7 +29,7 @@ export function getSupabaseAdmin(): SupabaseClient {
     );
   }
 
-  cachedClient = createClient(url, serviceKey, {
+  globalForSupabase.__ckSupabaseAdmin = createClient(url, serviceKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -35,5 +37,5 @@ export function getSupabaseAdmin(): SupabaseClient {
     },
   });
 
-  return cachedClient;
+  return globalForSupabase.__ckSupabaseAdmin;
 }

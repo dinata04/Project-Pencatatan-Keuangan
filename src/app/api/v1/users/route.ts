@@ -42,19 +42,6 @@ export async function POST(request: NextRequest) {
 
     const email = parsed.data.email.toLowerCase();
     const supabase = getSupabaseAdmin();
-
-    const { data: existing } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .maybeSingle();
-
-    if (existing) {
-      return apiError(409, 'EMAIL_ALREADY_EXISTS', 'Email sudah terdaftar pada anggota lain.', [
-        { field: 'email', issue: `Email ${email} sudah digunakan` },
-      ]);
-    }
-
     const passwordHash = await hashPassword(parsed.data.password);
 
     const { data, error } = await supabase
@@ -69,7 +56,14 @@ export async function POST(request: NextRequest) {
       .select('id, full_name, email, role, is_active, last_login_at, created_at')
       .single();
 
-    if (error) return mapRpcError(error);
+    if (error) {
+      if (error.code === '23505') {
+        return apiError(409, 'EMAIL_ALREADY_EXISTS', 'Email sudah terdaftar pada anggota lain.', [
+          { field: 'email', issue: `Email ${email} sudah digunakan` },
+        ]);
+      }
+      return mapRpcError(error);
+    }
 
     return created(data, 'Anggota baru berhasil ditambahkan.');
   } catch (err) {

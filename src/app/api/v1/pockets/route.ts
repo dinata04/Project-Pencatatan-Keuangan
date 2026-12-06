@@ -83,11 +83,22 @@ export async function POST(request: NextRequest) {
 
     if (error) return mapRpcError(error);
 
+    const pocketRow = data?.pocket ?? data;
+    const initTxRow = data?.initial_transaction ?? null;
+
     return created(
       {
-        ...data,
-        balance: Number(data.balance),
-        target_amount: data.target_amount !== null ? Number(data.target_amount) : null,
+        ...pocketRow,
+        balance: Number(pocketRow.balance),
+        target_amount: pocketRow.target_amount !== null ? Number(pocketRow.target_amount) : null,
+        initial_transaction: initTxRow
+          ? {
+              ...initTxRow,
+              amount: Number(initTxRow.amount),
+              pocket_name: pocketRow.name,
+              user_name: auth.user.full_name,
+            }
+          : null,
       },
       'Kantong tabungan baru berhasil dibuat.'
     );

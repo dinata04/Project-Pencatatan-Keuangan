@@ -22,32 +22,35 @@ export async function POST(
     if (!parsed.success) return validationError(parsed.error);
 
     const supabase = getSupabaseAdmin();
-    const { data: existing, error: fetchErr } = await supabase
-      .from('users')
-      .select('id, full_name, token_version')
-      .eq('id', id)
-      .maybeSingle();
+    const [existingRes, passwordHash] = await Promise.all([
+      supabase
+        .from('users')
+        .select('id, full_name, token_version')
+        .eq('id', id)
+        .maybeSingle(),
+      hashPassword(parsed.data.new_password),
+    ]);
 
-    if (fetchErr) return mapRpcError(fetchErr);
+    if (existingRes.error) return mapRpcError(existingRes.error);
+    const existing = existingRes.data;
     if (!existing) return apiError(404, 'NOT_FOUND', 'Anggota tidak ditemukan.');
 
-    const passwordHash = await hashPassword(parsed.data.new_password);
+    const [updateRes] = await Promise.all([
+      supabase
+        .from('users')
+        .update({
+          password_hash: passwordHash,
+          token_version: existing.token_version + 1,
+        })
+        .eq('id', id),
+      supabase
+        .from('refresh_tokens')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('user_id', id)
+        .is('revoked_at', null),
+    ]);
 
-    const { error: updateErr } = await supabase
-      .from('users')
-      .update({
-        password_hash: passwordHash,
-        token_version: existing.token_version + 1,
-      })
-      .eq('id', id);
-
-    if (updateErr) return mapRpcError(updateErr);
-
-    await supabase
-      .from('refresh_tokens')
-      .update({ revoked_at: new Date().toISOString() })
-      .eq('user_id', id)
-      .is('revoked_at', null);
+    if (updateRes.error) return mapRpcError(updateRes.error);
 
     invalidateAuthUserCache(id);
 

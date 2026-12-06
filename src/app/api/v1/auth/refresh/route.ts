@@ -4,8 +4,10 @@ import {
   clearAuthCookies,
   extractRefreshToken,
   hashTokenSha256,
-  issueSessionTokens,
   setAuthCookies,
+  setAuthUserCache,
+  signAccessToken,
+  signRefreshToken,
   verifyRefreshToken,
   type AuthUser,
 } from '@/lib/server/auth';
@@ -27,71 +29,60 @@ export async function POST(request: NextRequest) {
       return res;
     }
 
+    const placeholderUser: AuthUser = {
+      id: claims.sub,
+      full_name: '',
+      email: '',
+      role: claims.role,
+      is_active: true,
+      token_version: claims.tv,
+      last_login_at: null,
+    };
+
+    const { token: nextRefreshToken, expiresAt } = await signRefreshToken(placeholderUser);
     const supabase = getSupabaseAdmin();
-    const tokenHash = hashTokenSha256(rawToken);
 
-    const { data: storedToken } = await supabase
-      .from('refresh_tokens')
-      .select('id, user_id, expires_at, revoked_at')
-      .eq('token_hash', tokenHash)
-      .maybeSingle();
+    // Single atomic DB round-trip: validate old token + user status + revoke old + insert new
+    const { data: userRow, error } = await supabase.rpc('rpc_rotate_refresh_token', {
+      p_old_token_hash: hashTokenSha256(rawToken),
+      p_user_id: claims.sub,
+      p_expected_tv: claims.tv,
+      p_new_token_hash: hashTokenSha256(nextRefreshToken),
+      p_new_expires_at: expiresAt.toISOString(),
+    });
 
-    if (
-      !storedToken ||
-      storedToken.revoked_at !== null ||
-      new Date(storedToken.expires_at).getTime() <= Date.now()
-    ) {
-      const res = apiError(401, 'REFRESH_TOKEN_REVOKED', 'Sesi telah berakhir. Silakan login kembali.');
+    if (error || !userRow) {
+      const raw = error?.message || '';
+      const [code, msg] = raw.split('|');
+      const status = code === 'ACCOUNT_INACTIVE' ? 403 : 401;
+      const res = apiError(
+        status,
+        code || 'REFRESH_TOKEN_REVOKED',
+        msg || 'Sesi telah berakhir. Silakan login kembali.'
+      );
       clearAuthCookies(res);
       return res;
     }
 
-    const { data: user } = await supabase
-      .from('users')
-      .select('id, full_name, email, role, is_active, token_version, last_login_at')
-      .eq('id', claims.sub)
-      .maybeSingle();
-
-    if (!user) {
-      const res = apiError(401, 'UNAUTHORIZED', 'Akun tidak ditemukan.');
-      clearAuthCookies(res);
-      return res;
-    }
-
-    if (!user.is_active) {
-      const res = apiError(403, 'ACCOUNT_INACTIVE', 'Akun Anda sedang dinonaktifkan oleh Admin');
-      clearAuthCookies(res);
-      return res;
-    }
-
-    if (user.token_version !== claims.tv) {
-      const res = apiError(401, 'SESSION_REVOKED', 'Sesi telah dicabut. Silakan login kembali.');
-      clearAuthCookies(res);
-      return res;
-    }
-
-    await supabase
-      .from('refresh_tokens')
-      .update({ revoked_at: new Date().toISOString() })
-      .eq('id', storedToken.id);
-
-    const { accessToken, refreshToken } = await issueSessionTokens(user as AuthUser);
+    const authUser = userRow as AuthUser;
+    setAuthUserCache(authUser);
+    const accessToken = await signAccessToken(authUser);
 
     const response = ok(
       {
         access_token: accessToken,
         user: {
-          id: user.id,
-          full_name: user.full_name,
-          email: user.email,
-          role: user.role,
-          is_active: user.is_active,
-          last_login_at: user.last_login_at,
+          id: authUser.id,
+          full_name: authUser.full_name,
+          email: authUser.email,
+          role: authUser.role,
+          is_active: authUser.is_active,
+          last_login_at: authUser.last_login_at,
         },
       },
       'Token berhasil diperbarui.'
     );
-    setAuthCookies(response, accessToken, refreshToken);
+    setAuthCookies(response, accessToken, nextRefreshToken);
     return response;
   } catch (err) {
     console.error('[POST /api/v1/auth/refresh]', err);

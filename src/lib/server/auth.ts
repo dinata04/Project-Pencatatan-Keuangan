@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import type { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from './supabaseAdmin';
@@ -11,9 +10,15 @@ export const REFRESH_COOKIE_NAME = 'ck_refresh_token';
 const ACCESS_TTL_SECONDS = 15 * 60; // 15 minutes
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 const BCRYPT_COST = 12;
-const AUTH_CACHE_TTL_MS = 15 * 1000; // 15s short TTL with instant invalidation on user mutation
+const AUTH_CACHE_TTL_MS = 120 * 1000; // 2 min TTL shared via globalThis with instant invalidation on user mutation
 
-const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
+const globalForAuth = globalThis as typeof globalThis & {
+  __ckAuthUserCache?: Map<string, { user: AuthUser; expiresAt: number }>;
+};
+
+const authUserCache =
+  globalForAuth.__ckAuthUserCache ||
+  (globalForAuth.__ckAuthUserCache = new Map<string, { user: AuthUser; expiresAt: number }>());
 
 export function setAuthUserCache(user: AuthUser) {
   authUserCache.set(user.id, {
@@ -66,10 +71,12 @@ export function hashTokenSha256(token: string): string {
 }
 
 export async function hashPassword(password: string): Promise<string> {
+  const { default: bcrypt } = await import('bcryptjs');
   return bcrypt.hash(password, BCRYPT_COST);
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  const { default: bcrypt } = await import('bcryptjs');
   return bcrypt.compare(password, hash);
 }
 
