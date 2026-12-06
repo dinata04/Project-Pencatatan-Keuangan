@@ -69,7 +69,7 @@ export function Sidebar() {
       <div>
         <div className="sidebar-brand">
           <div className="brand-logo-box">
-            <Icon name="savings" className="ico-brand" strokeWidth={2.1} />
+            <Icon name="brand" className="ico-brand" strokeWidth={2.1} />
           </div>
           <div>
             <div className="sidebar-brand-title">Celengan Kita</div>

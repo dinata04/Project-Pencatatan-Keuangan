@@ -46,7 +46,7 @@ export default function LoginPage() {
       <div className="login-card animate-view">
         <div className="login-brand">
           <div className="brand-logo-box">
-            <Icon name="savings" className="ico-brand" strokeWidth={2.1} />
+            <Icon name="brand" className="ico-brand" strokeWidth={2.1} />
           </div>
           <h1>Celengan Kita</h1>
         </div>

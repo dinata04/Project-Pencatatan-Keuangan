@@ -134,6 +134,7 @@ export const DEFAULT_DATA: AppState = {
     { id: 't5', type: 'expense', amount: 2200000, pocketId: 'p2', category: 'Pendidikan', date: '2026-12-03', note: 'SPP & les bahasa Inggris', userId: 'u2', receiptName: null, receiptUrl: null },
     { id: 't6', type: 'income', amount: 4000000, pocketId: 'p3', category: 'Bonus', date: '2026-12-04', note: 'Bonus akhir tahun', userId: 'u1', receiptName: null, receiptUrl: null },
     { id: 't7', type: 'expense', amount: 1150000, pocketId: 'p3', category: 'Hiburan', date: '2026-12-04', note: 'Makan malam keluarga', userId: 'u3', receiptName: null, receiptUrl: null },
+    // Historical Jul - Nov 2026
     { id: 't8', type: 'income', amount: 25800000, pocketId: 'p1', category: 'Gaji', date: '2026-11-01', note: 'Gaji November', userId: 'u1', receiptName: null, receiptUrl: null },
     { id: 't9', type: 'expense', amount: 12400000, pocketId: 'p1', category: 'Belanja Bulanan', date: '2026-11-15', note: 'Pengeluaran rutin November', userId: 'u2', receiptName: null, receiptUrl: null },
     { id: 't10', type: 'income', amount: 24800000, pocketId: 'p1', category: 'Gaji', date: '2026-10-01', note: 'Gaji Oktober', userId: 'u1', receiptName: null, receiptUrl: null },
@@ -174,5 +175,5 @@ export const POCKET_ICONS: Array<{ id: PocketIconName; label: string }> = [
   { id: 'plane', label: 'Liburan' },
   { id: 'home', label: 'Rumah' },
   { id: 'wallet', label: 'Dompet' },
-  { id: 'savings', label: 'Celengan' },
+  { id: 'savings', label: 'Uang Tunai' },
 ];
