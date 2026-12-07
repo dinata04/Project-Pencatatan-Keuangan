@@ -13,7 +13,7 @@ import {
 } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
-import type { GoldBrand } from '@/types/finance';
+import { GoldPriceSlider } from '@/components/ui/GoldPriceSlider';
 
 const MONTHS = [
   { key: '2026-07', label: 'Jul' },
@@ -127,29 +127,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="gold-dash-prices">
-          {(Object.entries(state.goldPrices) as Array<[GoldBrand, number]>).map(
-            ([brand, price]) => (
-              <div key={brand} className="gold-price-pill">
-                <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--gold-600)' }}>
-                  {brand}
-                </div>
-                <div
-                  className="tabular-nums"
-                  style={{
-                    fontSize: '14.5px',
-                    fontWeight: 800,
-                    color: 'var(--text-jet)',
-                    marginTop: '2px',
-                  }}
-                >
-                  {formatRp(price)}
-                </div>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>per gram</div>
-              </div>
-            )
-          )}
-        </div>
+        <GoldPriceSlider prices={state.goldPrices} variant="dashboard" />
       </section>
 
       {/* SECTION 3: PEMASUKAN & PENGELUARAN (SIDE-BY-SIDE 2 COLUMNS, STATIC) */}
@@ -280,13 +258,13 @@ export default function DashboardPage() {
 
           <div className="donut-wrap" style={{ marginTop: '12px' }}>
             <svg width="148" height="148" viewBox="0 0 148 148" aria-label="Grafik Komposisi Aset">
-              <circle cx="74" cy="74" r={radius} fill="none" stroke="#F1F4F9" strokeWidth="18" />
+              <circle cx="74" cy="74" r={radius} fill="none" stroke="var(--bg-subtle)" strokeWidth="18" />
               <circle
                 cx="74"
                 cy="74"
                 r={radius}
                 fill="none"
-                stroke="#059669"
+                stroke="var(--emerald)"
                 strokeWidth="18"
                 strokeDasharray={`${cashStroke} ${circumference}`}
                 transform="rotate(-90 74 74)"
@@ -296,16 +274,16 @@ export default function DashboardPage() {
                 cy="74"
                 r={radius}
                 fill="none"
-                stroke="#D97706"
+                stroke="var(--gold-600)"
                 strokeWidth="18"
                 strokeDasharray={`${goldStroke} ${circumference}`}
                 strokeDashoffset={-cashStroke}
                 transform="rotate(-90 74 74)"
               />
-              <text x="74" y="70" textAnchor="middle" fontSize="12" fontWeight="700" fill="#64748B">
+              <text x="74" y="70" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--text-muted)">
                 Total
               </text>
-              <text x="74" y="88" textAnchor="middle" fontSize="14" fontWeight="800" fill="#111827">
+              <text x="74" y="88" textAnchor="middle" fontSize="14" fontWeight="800" fill="var(--text-jet)">
                 100%
               </text>
             </svg>
@@ -445,7 +423,56 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="table-scroll">
+        {/* Mobile Card View (< 640px) */}
+        <div className="mobile-only-list">
+          {recentTransactions.length === 0 ? (
+            <div className="mobile-empty-box">Belum ada riwayat transaksi.</div>
+          ) : (
+            recentTransactions.map((t) => {
+              const pocket = state.pockets.find((p) => p.id === t.pocketId);
+              const author = state.users.find((u) => u.id === t.userId);
+              const isTransfer = t.type === 'transfer_in' || t.type === 'transfer_out';
+              const isInflow = t.type === 'income' || t.type === 'transfer_in';
+              const pillCls = isTransfer
+                ? 'pill-lavender'
+                : isInflow
+                  ? 'pill-mint'
+                  : 'pill-rose';
+
+              return (
+                <div key={`m-${t.id}`} className="mobile-list-card">
+                  <div className="mobile-list-top">
+                    <span className={`pill ${pillCls}`}>{t.category}</span>
+                    <span
+                      className="tabular-nums mobile-list-amount"
+                      style={{
+                        color: isTransfer
+                          ? 'var(--lavender-600)'
+                          : isInflow
+                            ? 'var(--emerald)'
+                            : 'var(--rose-600)',
+                      }}
+                    >
+                      {isInflow ? '+' : '-'}
+                      {formatRp(t.amount)}
+                    </span>
+                  </div>
+                  {t.note ? <div className="mobile-list-title">{t.note}</div> : null}
+                  <div className="mobile-list-meta">
+                    <span>{formatDateID(t.date)}</span>
+                    <span>•</span>
+                    <span>{pocket?.name || t.pocketName || 'Umum'}</span>
+                    <span>•</span>
+                    <span>{author?.name || t.userName || 'Anggota'}</span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= 640px) */}
+        <div className="table-scroll desktop-table-wrap">
           <table className="data-table">
             <thead>
               <tr>

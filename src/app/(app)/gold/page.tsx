@@ -11,8 +11,9 @@ import {
 } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
+import { GoldPriceSlider } from '@/components/ui/GoldPriceSlider';
 import { GoldModal } from '@/components/modals/GoldModal';
-import type { GoldAsset, GoldBrand } from '@/types/finance';
+import type { GoldAsset } from '@/types/finance';
 
 export default function GoldPage() {
   const { state, isAdmin, simulateLiveGoldPrices, deleteGold } = useApp();
@@ -70,36 +71,7 @@ export default function GoldPage() {
           </div>
         </div>
 
-        <div className="grid-tickers">
-          {(Object.entries(state.goldPrices) as Array<[GoldBrand, number]>).map(
-            ([brand, price]) => (
-              <div key={brand} className="ticker-card">
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '13.5px', fontWeight: 800, color: 'var(--gold-600)' }}>
-                    {brand}
-                  </div>
-                  <div
-                    className="tabular-nums"
-                    style={{
-                      fontSize: '17px',
-                      fontWeight: 800,
-                      color: 'var(--text-jet)',
-                      marginTop: '2px',
-                    }}
-                  >
-                    {formatRp(price)}
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                      /gr
-                    </span>
-                  </div>
-                </div>
-                <div className="icon-box theme-gold">
-                  <Icon name="gold" className="ico-card" />
-                </div>
-              </div>
-            )
-          )}
-        </div>
+        <GoldPriceSlider prices={state.goldPrices} variant="gold" />
       </div>
 
       <div className="grid-3">
@@ -151,7 +123,118 @@ export default function GoldPage() {
         <h3 className="section-title" style={{ marginBottom: '16px' }}>
           Daftar Kepemilikan Emas Batangan
         </h3>
-        <div className="table-scroll">
+        {/* Mobile Card View (< 640px) */}
+        <div className="mobile-only-list">
+          {state.golds.length === 0 ? (
+            <div className="mobile-empty-box">Belum ada aset emas tercatat.</div>
+          ) : (
+            state.golds.map((g) => {
+              const cur = getGoldValuation(g, state.goldPrices);
+              const buy = Number(g.buyPrice) || 0;
+              const d = buy > 0 ? cur - buy : 0;
+              const dp = buy > 0 ? ((d / buy) * 100).toFixed(1) : '0.0';
+              const pos = d >= 0;
+
+              return (
+                <div key={`m-${g.id}`} className="mobile-list-card">
+                  <div className="mobile-list-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="pill pill-gold">{g.brand}</span>
+                      <span className="tabular-nums" style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-jet)' }}>
+                        {g.grams} gr × {g.pieces} kpg
+                      </span>
+                    </div>
+                    {buy > 0 ? (
+                      <span className={`pill tabular-nums ${pos ? 'pill-mint' : 'pill-rose'}`}>
+                        {pos ? '+' : ''}
+                        {dp}%
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mobile-list-top" style={{ marginTop: '4px' }}>
+                    <div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        Nilai Real-time
+                      </div>
+                      <div className="tabular-nums mobile-list-amount" style={{ color: 'var(--text-jet)' }}>
+                        {formatRp(cur)}
+                      </div>
+                    </div>
+                    {buy > 0 ? (
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          Profit / Loss
+                        </div>
+                        <div
+                          className="tabular-nums"
+                          style={{
+                            fontSize: '14px',
+                            fontWeight: 800,
+                            color: pos ? 'var(--emerald)' : 'var(--rose-600)',
+                          }}
+                        >
+                          {pos ? '+' : ''}
+                          {formatRp(d)}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="mobile-list-meta">
+                    <span>Beli: {formatDateID(g.buyDate)}</span>
+                    {buy > 0 ? (
+                      <>
+                        <span>•</span>
+                        <span className="tabular-nums">Modal: {formatRp(buy)}</span>
+                      </>
+                    ) : null}
+                    {g.note ? (
+                      <>
+                        <span>•</span>
+                        <span>{g.note}</span>
+                      </>
+                    ) : null}
+                  </div>
+
+                  {isAdmin ? (
+                    <div className="mobile-list-foot">
+                      <span className="tabular-nums" style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        Total {(g.grams * g.pieces).toFixed(2)} gr
+                      </span>
+                      <div style={{ display: 'inline-flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Edit"
+                          aria-label="Edit aset emas"
+                          onClick={() => {
+                            setEditingGold(g);
+                            setGoldModalOpen(true);
+                          }}
+                        >
+                          <Icon name="edit" className="ico-action" />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          title="Hapus"
+                          aria-label="Hapus aset emas"
+                          onClick={() => deleteGold(g.id)}
+                        >
+                          <Icon name="trash" className="ico-action" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= 640px) */}
+        <div className="table-scroll desktop-table-wrap">
           <table className="data-table">
             <thead>
               <tr>
