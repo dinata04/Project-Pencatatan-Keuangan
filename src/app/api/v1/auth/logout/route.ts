@@ -1,6 +1,11 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
-import { clearAuthCookies, extractRefreshToken, hashTokenSha256 } from '@/lib/server/auth';
+import {
+  awaitPendingRefreshInsert,
+  clearAuthCookies,
+  extractRefreshToken,
+  hashTokenSha256,
+} from '@/lib/server/auth';
 import { ok } from '@/lib/server/response';
 
 export async function POST(request: NextRequest) {
@@ -9,11 +14,13 @@ export async function POST(request: NextRequest) {
     const rawToken = extractRefreshToken(request, body?.refresh_token);
 
     if (rawToken) {
+      const tokenHash = hashTokenSha256(rawToken);
+      await awaitPendingRefreshInsert(tokenHash);
       const supabase = getSupabaseAdmin();
       await supabase
         .from('refresh_tokens')
         .update({ revoked_at: new Date().toISOString() })
-        .eq('token_hash', hashTokenSha256(rawToken))
+        .eq('token_hash', tokenHash)
         .is('revoked_at', null);
     }
   } catch (err) {

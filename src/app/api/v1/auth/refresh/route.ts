@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/server/supabaseAdmin';
 import {
+  awaitPendingRefreshInsert,
   clearAuthCookies,
   extractRefreshToken,
   hashTokenSha256,
@@ -39,12 +40,15 @@ export async function POST(request: NextRequest) {
       last_login_at: null,
     };
 
+    const oldTokenHash = hashTokenSha256(rawToken);
+    await awaitPendingRefreshInsert(oldTokenHash);
+
     const { token: nextRefreshToken, expiresAt } = await signRefreshToken(placeholderUser);
     const supabase = getSupabaseAdmin();
 
     // Single atomic DB round-trip: validate old token + user status + revoke old + insert new
     const { data: userRow, error } = await supabase.rpc('rpc_rotate_refresh_token', {
-      p_old_token_hash: hashTokenSha256(rawToken),
+      p_old_token_hash: oldTokenHash,
       p_user_id: claims.sub,
       p_expected_tv: claims.tv,
       p_new_token_hash: hashTokenSha256(nextRefreshToken),
