@@ -236,7 +236,107 @@ export default function TransactionsPage() {
           </button>
         </div>
 
-        <div className="table-scroll">
+        {/* Mobile Card View (< 640px) */}
+        <div className="mobile-only-list">
+          {paginated.length === 0 ? (
+            <div className="mobile-empty-box">Tidak ada transaksi yang sesuai filter.</div>
+          ) : (
+            paginated.map((t) => {
+              const pocket = state.pockets.find((p) => p.id === t.pocketId);
+              const author = state.users.find((u) => u.id === t.userId);
+              const isTransfer = t.type === 'transfer_in' || t.type === 'transfer_out';
+              const canModify =
+                !isTransfer && (isAdmin || (currentUser && t.userId === currentUser.id));
+              const isInflow = t.type === 'income' || t.type === 'transfer_in';
+              const pillCls = isTransfer
+                ? 'pill-lavender'
+                : isInflow
+                  ? 'pill-mint'
+                  : 'pill-rose';
+
+              return (
+                <div key={`m-${t.id}`} className="mobile-list-card">
+                  <div className="mobile-list-top">
+                    <span className={`pill ${pillCls}`}>{t.category}</span>
+                    <span
+                      className="tabular-nums mobile-list-amount"
+                      style={{
+                        color: isTransfer
+                          ? 'var(--lavender-600)'
+                          : isInflow
+                            ? 'var(--emerald)'
+                            : 'var(--rose-600)',
+                      }}
+                    >
+                      {isInflow ? '+' : '-'}
+                      {formatRp(t.amount)}
+                    </span>
+                  </div>
+
+                  {t.note ? <div className="mobile-list-title">{t.note}</div> : null}
+
+                  <div className="mobile-list-meta">
+                    <span>{formatDateID(t.date)}</span>
+                    <span>•</span>
+                    <span>{pocket?.name || t.pocketName || 'Umum'}</span>
+                    <span>•</span>
+                    <span>{author?.name || t.userName || 'Anggota'}</span>
+                  </div>
+
+                  <div className="mobile-list-foot">
+                    <div>
+                      {t.receiptName || t.receiptUrl ? (
+                        <button
+                          type="button"
+                          className="pill pill-lavender"
+                          onClick={() => setViewingReceipt(t)}
+                          title={t.receiptName || 'Lihat Bukti'}
+                        >
+                          <Icon name="paperclip" className="ico-action" />
+                          <span>Lihat Bukti</span>
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                          Tanpa lampiran
+                        </span>
+                      )}
+                    </div>
+
+                    {canModify ? (
+                      <div style={{ display: 'inline-flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Edit"
+                          aria-label="Edit transaksi"
+                          onClick={() => openTransactionModal(t.id)}
+                        >
+                          <Icon name="edit" className="ico-action" />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          title="Hapus"
+                          aria-label="Hapus transaksi"
+                          onClick={() => deleteTransaction(t.id)}
+                        >
+                          <Icon name="trash" className="ico-action" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        {isTransfer ? 'Transfer' : 'Terkunci'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= 640px) */}
+        <div className="table-scroll desktop-table-wrap">
           <table className="data-table">
             <thead>
               <tr>

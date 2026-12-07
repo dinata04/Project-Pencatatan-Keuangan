@@ -104,33 +104,79 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   };
 
   // --- HEADER ---
-  page.drawText('LAPORAN KEUANGAN BULANAN', {
-    x: MARGIN,
-    y,
-    size: 9,
-    font: fontBold,
-    color: lavender,
-  });
-  drawRightText(page, 'Arsip Laporan Keluarga', PAGE_W - MARGIN, y, 9.5, fontBold, jet);
-  y -= 18;
+  const white = rgb(1, 1, 1);
+  const logoSize = 28;
+  const logoY = y - 16;
 
-  page.drawText('Celengan Kita - Laporan Keuangan Keluarga', {
+  // Brand logo box (matching Sidebar money icon)
+  page.drawRectangle({
     x: MARGIN,
-    y,
-    size: 16,
+    y: logoY,
+    width: logoSize,
+    height: logoSize,
+    color: jet,
+  });
+  // Top bill accent line
+  page.drawLine({
+    start: { x: MARGIN + 8, y: logoY + 21 },
+    end: { x: MARGIN + 20, y: logoY + 21 },
+    thickness: 1.4,
+    color: white,
+  });
+  // Main banknote outline
+  page.drawRectangle({
+    x: MARGIN + 5,
+    y: logoY + 7,
+    width: 18,
+    height: 11,
+    borderColor: white,
+    borderWidth: 1.4,
+  });
+  // Center coin
+  page.drawCircle({
+    x: MARGIN + 14,
+    y: logoY + 12.5,
+    size: 2.3,
+    borderColor: white,
+    borderWidth: 1.3,
+  });
+
+  const brandTextX = MARGIN + logoSize + 9;
+  page.drawText('Celengan Kita', {
+    x: brandTextX,
+    y: logoY + 15,
+    size: 14,
     font: fontBold,
     color: jet,
   });
+  page.drawText('Tabungan Keluarga', {
+    x: brandTextX,
+    y: logoY + 3,
+    size: 8.5,
+    font: fontBold,
+    color: lavender,
+  });
+
+  y = logoY - 14;
+
+  page.drawText('LAPORAN KEUANGAN BULANAN', {
+    x: MARGIN,
+    y,
+    size: 9.5,
+    font: fontBold,
+    color: lavender,
+  });
+  drawRightText(page, 'Arsip Laporan Keluarga', PAGE_W - MARGIN, y + 12, 9.5, fontBold, jet);
   drawRightText(
     page,
     `Dicetak: ${safeWinAnsi(report.generated_at)}`,
     PAGE_W - MARGIN,
-    y + 4,
+    y,
     8.5,
     fontRegular,
     muted
   );
-  y -= 15;
+  y -= 14;
 
   page.drawText(`Periode: ${safeWinAnsi(report.period_label)}`, {
     x: MARGIN,

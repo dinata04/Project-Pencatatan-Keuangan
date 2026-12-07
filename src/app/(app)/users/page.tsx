@@ -82,7 +82,128 @@ export default function UsersPage() {
       </div>
 
       <div className="card">
-        <div className="table-scroll">
+        {/* Mobile Card View (< 640px) */}
+        <div className="mobile-only-list">
+          {state.users.map((u) => {
+            const self = u.id === state.currentUserId;
+            return (
+              <div
+                key={`m-${u.id}`}
+                className="mobile-list-card"
+                style={!u.active ? { opacity: 0.68 } : undefined}
+              >
+                <div className="mobile-list-top" style={{ alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <div
+                      className="avatar"
+                      style={{
+                        background:
+                          u.role === 'Admin' ? 'var(--lavender-600)' : 'var(--mint-100)',
+                        color: u.role === 'Admin' ? '#FFFFFF' : 'var(--emerald)',
+                      }}
+                    >
+                      {u.initials}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: '15px',
+                          fontWeight: 800,
+                          color: 'var(--text-jet)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {u.name}{' '}
+                        {self ? (
+                          <span style={{ fontSize: '12.5px', color: 'var(--lavender-600)' }}>
+                            (Anda)
+                          </span>
+                        ) : null}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '13px',
+                          color: 'var(--text-muted)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {u.email}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
+                  <span className={`pill ${u.role === 'Admin' ? 'pill-lavender' : 'pill-subtle'}`}>
+                    {u.role}
+                  </span>
+                  <span className={`pill ${u.active ? 'pill-mint' : 'pill-subtle'}`}>
+                    <span className="role-dot" />
+                    {u.active ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+
+                <div className="mobile-list-meta">
+                  <span>Login terakhir: {u.lastLogin}</span>
+                </div>
+
+                <div className="mobile-list-foot">
+                  <div style={{ display: 'inline-flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="Edit"
+                      aria-label={`Edit ${u.name}`}
+                      onClick={() => {
+                        setEditingUser(u);
+                        setUserModalOpen(true);
+                      }}
+                    >
+                      <Icon name="edit" className="ico-action" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn sky"
+                      title="Reset Kata Sandi"
+                      aria-label={`Reset sandi ${u.name}`}
+                      onClick={() => setResetPassTarget(u)}
+                    >
+                      <Icon name="key" className="ico-action" />
+                    </button>
+                    {!self ? (
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        title="Hapus Anggota"
+                        aria-label={`Hapus ${u.name}`}
+                        onClick={() => setDeleteTarget(u)}
+                      >
+                        <Icon name="trash" className="ico-action" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {!self ? (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${u.active ? 'btn-danger-soft' : 'btn-mint-soft'}`}
+                      onClick={() => toggleUserStatus(u.id)}
+                    >
+                      {u.active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table View (>= 640px) */}
+        <div className="table-scroll desktop-table-wrap">
           <table className="data-table">
             <thead>
               <tr>
