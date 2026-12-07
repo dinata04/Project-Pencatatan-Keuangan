@@ -230,13 +230,17 @@ function mapGoldPricesList(list: ApiGoldPrice[]): GoldPrices {
   return prices;
 }
 
+export type AppTheme = 'light' | 'dark';
+
 interface AppContextValue {
   state: AppState;
   hydrated: boolean;
+  theme: AppTheme;
+  toggleTheme: () => void;
   currentUser: User | null;
   isAdmin: boolean;
   toasts: ToastItem[];
-  showToast: (message: string, type?: ToastType) => void;
+  showToast: (message: string, type?: ToastType) => string;
   refreshAllData: () => Promise<void>;
 
   // Auth
@@ -277,6 +281,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(EMPTY_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>('light');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [txModal, setTxModal] = useState<TransactionModalState>({
     open: false,
@@ -301,12 +306,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return id;
   }, []);
 
-  const showToast = useCallback((message: string, type: ToastType = 'success') => {
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: AppTheme = prev === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try {
+        window.localStorage.setItem('celengan_kita_theme', next);
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const domTheme = document.documentElement.dataset.theme;
+    if (domTheme === 'dark' || domTheme === 'light') {
+      setTheme(domTheme);
+      return;
+    }
+    try {
+      const stored = window.localStorage.getItem('celengan_kita_theme');
+      const initial: AppTheme =
+        stored === 'dark' || stored === 'light'
+          ? stored
+          : window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+      document.documentElement.dataset.theme = initial;
+      setTheme(initial);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const showToast = useCallback((message: string, type: ToastType = 'success'): string => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev.slice(-2), { id, message, type }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3400);
+    return id;
   }, []);
 
   const applyBootstrap = useCallback((data: ApiBootstrap) => {
@@ -384,7 +428,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (emailRaw: string, passwordRaw: string): Promise<{ ok: boolean; error?: string }> => {
       try {
-        const res = await apiRequest<{ user: ApiUser; access_token: string }>(
+        const res = await apiRequest<{
+          user: ApiUser;
+          access_token: string;
+          bootstrap?: ApiBootstrap;
+        }>(
           '/api/v1/auth/login',
           {
             method: 'POST',
@@ -393,7 +441,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           false
         );
 
-        await refreshAllData();
+        if (res.data.bootstrap) {
+          applyBootstrap(res.data.bootstrap);
+        } else {
+          await refreshAllData();
+        }
         showToast(res.message || `Selamat datang di Celengan Kita, ${res.data.user.full_name}!`);
         return { ok: true };
       } catch (err) {
@@ -404,7 +456,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: msg };
       }
     },
-    [refreshAllData, showToast]
+    [applyBootstrap, refreshAllData, showToast]
   );
 
   const logout = useCallback(async () => {
@@ -432,7 +484,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTxModal({ open: false, editId: null, defaultPocketId: null });
   }, []);
 
-  // --- POCKETS (Instant 0ms Optimistic Create/Edit/Delete + Rollback) ---
+  // --- POCKETS (Instant 0ms Optimistic Create/Edit/Delete + Instant Toast + Rollback) ---
   const savePocket = useCallback(
     async (payload: SavePocketPayload, editId: string | null = null): Promise<boolean> => {
       const cleanName = payload.name.trim();
@@ -445,7 +497,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const previous = state.pockets.find((p) => p.id === editId) || null;
         if (!previous) return false;
 
-        // Instant optimistic edit (0ms UI feedback)
+        // Instant optimistic edit + instant toast (0ms)
         setState((prev) => ({
           ...prev,
           pockets: prev.pockets.map((p) =>
@@ -461,6 +513,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : p
           ),
         }));
+        const toastId = showToast('Kantong tabungan berhasil diperbarui.');
 
         void (async () => {
           try {
@@ -480,8 +533,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...prev,
               pockets: prev.pockets.map((p) => (p.id === editId || p.id === updated.id ? updated : p)),
             }));
-            showToast(res.message);
           } catch (err) {
+            dismissToast(toastId);
             setState((prev) => ({
               ...prev,
               pockets: prev.pockets.map((p) => (p.id === editId || p.id === previous.id ? previous : p)),
@@ -493,7 +546,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
-      // Instant optimistic create (0ms UI feedback)
+      // Instant optimistic create + instant toast (0ms)
       const initialBalance = Math.max(0, Math.round(payload.balance ?? 0));
       const tempPocketId = makeTempId('pocket');
       const tempTxId = initialBalance > 0 ? makeTempId('tx') : null;
@@ -534,6 +587,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pockets: [...prev.pockets, optimisticPocket],
         transactions: optimisticTx ? [optimisticTx, ...prev.transactions] : prev.transactions,
       }));
+      const toastId = showToast('Kantong tabungan baru berhasil dibuat.');
 
       const createPromise = (async () => {
         try {
@@ -564,7 +618,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               p.id === tempPocketId
                 ? {
                     ...createdPocket,
-                    // Preserve any optimistic balance delta applied while POST was in flight
                     balance: createdPocket.balance + (p.balance - initialBalance),
                   }
                 : p
@@ -583,9 +636,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return t;
             }),
           }));
-          showToast(res.message);
           return createdPocket.id;
         } catch (err) {
+          dismissToast(toastId);
           setState((prev) => ({
             ...prev,
             pockets: prev.pockets.filter((p) => p.id !== tempPocketId),
@@ -604,35 +657,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void createPromise.catch(() => {});
       return true;
     },
-    [state.pockets, state.currentUserId, currentUser, resolveRealId, showToast, handleApiFailure]
+    [
+      state.pockets,
+      state.currentUserId,
+      currentUser,
+      resolveRealId,
+      showToast,
+      dismissToast,
+      handleApiFailure,
+    ]
   );
 
   const deletePocket = useCallback(
     async (pocketId: string): Promise<boolean> => {
       const target = state.pockets.find((p) => p.id === pocketId);
       if (!target) return false;
+      if (Number(target.balance) > 0) {
+        showToast('Pindahkan atau tarik seluruh saldo sebelum menghapus kantong.', 'error');
+        return false;
+      }
 
       setState((prev) => ({
         ...prev,
         pockets: prev.pockets.filter((p) => p.id !== pocketId),
       }));
-      try {
-        const realId = await resolveRealId(pocketId);
-        const res = await apiRequest(`/api/v1/pockets/${realId}`, { method: 'DELETE' });
-        showToast(res.message);
-        return true;
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          pockets: prev.pockets.some((p) => p.id === target.id)
-            ? prev.pockets
-            : [...prev.pockets, target],
-        }));
-        handleApiFailure(err, 'Gagal menghapus kantong tabungan.');
-        return false;
-      }
+      const toastId = showToast('Kantong tabungan berhasil dihapus.');
+
+      void (async () => {
+        try {
+          const realId = await resolveRealId(pocketId);
+          await apiRequest(`/api/v1/pockets/${realId}`, { method: 'DELETE' });
+        } catch (err) {
+          dismissToast(toastId);
+          setState((prev) => ({
+            ...prev,
+            pockets: prev.pockets.some((p) => p.id === target.id)
+              ? prev.pockets
+              : [...prev.pockets, target],
+          }));
+          handleApiFailure(err, 'Gagal menghapus kantong tabungan.');
+        }
+      })();
+
+      return true;
     },
-    [state.pockets, resolveRealId, showToast, handleApiFailure]
+    [state.pockets, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const transferPocketBalance = useCallback(
@@ -697,7 +766,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         referenceId: null,
       };
 
-      // Instant optimistic transfer (0ms UI feedback)
+      // Instant optimistic transfer + instant toast (0ms)
       setState((prev) => ({
         ...prev,
         pockets: prev.pockets.map((p) => {
@@ -707,6 +776,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }),
         transactions: [optimisticIn, optimisticOut, ...prev.transactions],
       }));
+      const toastId = showToast('Saldo berhasil dipindahkan antar kantong.');
 
       void (async () => {
         try {
@@ -752,8 +822,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return t;
             }),
           }));
-          showToast(res.message);
         } catch (err) {
+          dismissToast(toastId);
           setState((prev) => ({
             ...prev,
             pockets: prev.pockets.map((p) => {
@@ -769,10 +839,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return true;
     },
-    [state.pockets, state.currentUserId, currentUser, resolveRealId, showToast, handleApiFailure]
+    [
+      state.pockets,
+      state.currentUserId,
+      currentUser,
+      resolveRealId,
+      showToast,
+      dismissToast,
+      handleApiFailure,
+    ]
   );
 
-  // --- GOLD (Instant 0ms Optimistic Create/Edit/Delete + Rollback) ---
+  // --- GOLD (Instant 0ms Optimistic Create/Edit/Delete + Instant Toast + Rollback) ---
   const saveGold = useCallback(
     async (payload: SaveGoldPayload, editId: string | null = null): Promise<boolean> => {
       const body = JSON.stringify({
@@ -804,6 +882,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : g
           ),
         }));
+        const toastId = showToast('Aset emas berhasil diperbarui.');
 
         void (async () => {
           try {
@@ -817,8 +896,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...prev,
               golds: prev.golds.map((g) => (g.id === editId || g.id === mapped.id ? mapped : g)),
             }));
-            showToast(res.message);
           } catch (err) {
+            dismissToast(toastId);
             setState((prev) => ({
               ...prev,
               golds: prev.golds.map((g) => (g.id === editId || g.id === previous.id ? previous : g)),
@@ -845,6 +924,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         golds: [optimisticGold, ...prev.golds],
       }));
+      const toastId = showToast('Aset emas baru berhasil ditambahkan.');
 
       const createPromise = (async () => {
         try {
@@ -855,9 +935,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...prev,
             golds: prev.golds.map((g) => (g.id === tempGoldId ? mapped : g)),
           }));
-          showToast(res.message);
           return mapped.id;
         } catch (err) {
+          dismissToast(toastId);
           setState((prev) => ({
             ...prev,
             golds: prev.golds.filter((g) => g.id !== tempGoldId),
@@ -873,32 +953,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void createPromise.catch(() => {});
       return true;
     },
-    [state.golds, resolveRealId, showToast, handleApiFailure]
+    [state.golds, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const deleteGold = useCallback(
     async (goldId: string): Promise<boolean> => {
       const target = state.golds.find((g) => g.id === goldId);
       if (!target) return false;
+
       setState((prev) => ({
         ...prev,
         golds: prev.golds.filter((g) => g.id !== goldId),
       }));
-      try {
-        const realId = await resolveRealId(goldId);
-        const res = await apiRequest(`/api/v1/gold/assets/${realId}`, { method: 'DELETE' });
-        showToast(res.message);
-        return true;
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          golds: prev.golds.some((g) => g.id === target.id) ? prev.golds : [target, ...prev.golds],
-        }));
-        handleApiFailure(err, 'Gagal menghapus aset emas.');
-        return false;
-      }
+      const toastId = showToast('Aset emas telah dihapus.');
+
+      void (async () => {
+        try {
+          const realId = await resolveRealId(goldId);
+          await apiRequest(`/api/v1/gold/assets/${realId}`, { method: 'DELETE' });
+        } catch (err) {
+          dismissToast(toastId);
+          setState((prev) => ({
+            ...prev,
+            golds: prev.golds.some((g) => g.id === target.id) ? prev.golds : [target, ...prev.golds],
+          }));
+          handleApiFailure(err, 'Gagal menghapus aset emas.');
+        }
+      })();
+
+      return true;
     },
-    [state.golds, resolveRealId, showToast, handleApiFailure]
+    [state.golds, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const simulateLiveGoldPrices = useCallback(async () => {
@@ -924,7 +1009,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [showToast, handleApiFailure]);
 
-  // --- TRANSACTIONS (Instant 0ms Optimistic Create/Edit/Delete + Rollback) ---
+  // --- TRANSACTIONS (Instant 0ms Optimistic Create/Edit/Delete + Instant Toast + Rollback) ---
   const saveTransaction = useCallback(
     async (payload: SaveTransactionPayload, editId: string | null = null): Promise<boolean> => {
       const cleanAmount = Math.round(payload.amount);
@@ -998,7 +1083,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           receiptUrl: payload.receiptUrl,
         };
 
-        // Instant optimistic edit + pocket balance update (0ms)
+        // Instant optimistic edit + pocket balance update + instant toast (0ms)
         setState((prev) => ({
           ...prev,
           pockets: prev.pockets.map((p) => {
@@ -1009,6 +1094,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }),
           transactions: prev.transactions.map((t) => (t.id === editId ? optimisticTx : t)),
         }));
+        const toastId = showToast('Mutasi diperbarui & saldo kantong disesuaikan.');
 
         void (async () => {
           try {
@@ -1046,9 +1132,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 ),
               };
             });
-            showToast(res.message);
           } catch (err) {
-            // Surgical rollback of edit & deltas
+            dismissToast(toastId);
             setState((prev) => ({
               ...prev,
               pockets: prev.pockets.map((p) => {
@@ -1068,7 +1153,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
-      // Instant optimistic create + pocket balance update (0ms)
+      // Instant optimistic create + pocket balance update + instant toast (0ms)
       const tempTxId = makeTempId('tx');
       const delta = payload.type === 'income' ? cleanAmount : -cleanAmount;
       const optimisticTx: Transaction = {
@@ -1094,6 +1179,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
         transactions: [optimisticTx, ...prev.transactions],
       }));
+      const toastId = showToast('Mutasi berhasil dicatat.');
 
       const createPromise = (async () => {
         try {
@@ -1127,9 +1213,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               transactions: prev.transactions.map((t) => (t.id === tempTxId ? enriched : t)),
             };
           });
-          showToast(res.message);
           return mapped.id;
         } catch (err) {
+          dismissToast(toastId);
           setState((prev) => ({
             ...prev,
             pockets: prev.pockets.map((p) =>
@@ -1157,6 +1243,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       currentUser,
       resolveRealId,
       showToast,
+      dismissToast,
       handleApiFailure,
     ]
   );
@@ -1167,8 +1254,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!target) return false;
 
       const revertDelta = target.type === 'income' ? -target.amount : target.amount;
+      const pocket = state.pockets.find((p) => p.id === target.pocketId);
+      if (pocket && pocket.balance + revertDelta < 0) {
+        showToast(
+          `Penghapusan pemasukan ini akan membuat saldo kantong ${pocket.name} menjadi negatif.`,
+          'error'
+        );
+        return false;
+      }
 
-      // Optimistic removal + pocket balance revert
+      // Instant optimistic removal + pocket balance revert + instant toast (0ms)
       setState((prev) => ({
         ...prev,
         transactions: prev.transactions.filter((t) => t.id !== txId),
@@ -1176,30 +1271,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           p.id === target.pocketId ? { ...p, balance: p.balance + revertDelta } : p
         ),
       }));
+      const toastId = showToast('Transaksi dihapus & saldo kantong dikembalikan.');
 
-      try {
-        const realId = await resolveRealId(txId);
-        const res = await apiRequest(`/api/v1/transactions/${realId}`, { method: 'DELETE' });
-        showToast(res.message);
-        return true;
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          transactions: prev.transactions.some((t) => t.id === target.id)
-            ? prev.transactions
-            : [target, ...prev.transactions],
-          pockets: prev.pockets.map((p) =>
-            p.id === target.pocketId ? { ...p, balance: p.balance - revertDelta } : p
-          ),
-        }));
-        handleApiFailure(err, 'Gagal menghapus transaksi.');
-        return false;
-      }
+      void (async () => {
+        try {
+          const realId = await resolveRealId(txId);
+          await apiRequest(`/api/v1/transactions/${realId}`, { method: 'DELETE' });
+        } catch (err) {
+          dismissToast(toastId);
+          setState((prev) => ({
+            ...prev,
+            transactions: prev.transactions.some((t) => t.id === target.id)
+              ? prev.transactions
+              : [target, ...prev.transactions],
+            pockets: prev.pockets.map((p) =>
+              p.id === target.pocketId ? { ...p, balance: p.balance - revertDelta } : p
+            ),
+          }));
+          handleApiFailure(err, 'Gagal menghapus transaksi.');
+        }
+      })();
+
+      return true;
     },
-    [state.transactions, resolveRealId, showToast, handleApiFailure]
+    [state.transactions, state.pockets, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
-  // --- USERS (Instant 0ms Optimistic Create/Edit/Toggle/Delete + Rollback) ---
+  // --- USERS (Instant 0ms Optimistic Create/Edit/Toggle/Delete + Instant Toast + Rollback) ---
   const saveUser = useCallback(
     async (payload: SaveUserPayload, editId: string | null = null): Promise<boolean> => {
       const cleanName = payload.name.trim();
@@ -1219,6 +1317,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const previous = state.users.find((u) => u.id === editId) || null;
         if (!previous) return false;
 
+        if (previous.role === 'Admin' && previous.active && payload.role !== 'Admin') {
+          const otherAdmins = state.users.filter(
+            (u) => u.role === 'Admin' && u.active && u.id !== editId
+          );
+          if (otherAdmins.length === 0) {
+            showToast(
+              'Tidak dapat menurunkan peran satu-satunya Admin aktif tersisa.',
+              'error'
+            );
+            return false;
+          }
+        }
+
         setState((prev) => ({
           ...prev,
           users: prev.users.map((u) =>
@@ -1233,6 +1344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : u
           ),
         }));
+        const toastId = showToast('Data anggota berhasil diperbarui.');
 
         void (async () => {
           try {
@@ -1250,8 +1362,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...prev,
               users: prev.users.map((u) => (u.id === editId || u.id === mapped.id ? mapped : u)),
             }));
-            showToast(res.message);
           } catch (err) {
+            dismissToast(toastId);
             setState((prev) => ({
               ...prev,
               users: prev.users.map((u) => (u.id === editId || u.id === previous.id ? previous : u)),
@@ -1279,6 +1391,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         users: [...prev.users, optimisticUser],
       }));
+      const toastId = showToast('Anggota baru berhasil ditambahkan.');
 
       const createPromise = (async () => {
         try {
@@ -1297,9 +1410,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...prev,
             users: prev.users.map((u) => (u.id === tempUserId ? mapped : u)),
           }));
-          showToast(res.message);
           return mapped.id;
         } catch (err) {
+          dismissToast(toastId);
           setState((prev) => ({
             ...prev,
             users: prev.users.filter((u) => u.id !== tempUserId),
@@ -1315,25 +1428,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void createPromise.catch(() => {});
       return true;
     },
-    [state.users, resolveRealId, showToast, handleApiFailure]
+    [state.users, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const resetUserPassword = useCallback(
     async (userId: string, newPassword: string): Promise<boolean> => {
-      try {
-        const realId = await resolveRealId(userId);
-        const res = await apiRequest(`/api/v1/users/${realId}/reset-password`, {
-          method: 'POST',
-          body: JSON.stringify({ new_password: newPassword }),
-        });
-        showToast(res.message);
-        return true;
-      } catch (err) {
-        handleApiFailure(err, 'Gagal mereset kata sandi.');
+      if (newPassword.length < 8) {
+        showToast('Kata sandi baru minimal 8 karakter.', 'error');
         return false;
       }
+      const target = state.users.find((u) => u.id === userId);
+      const toastId = showToast(
+        `Kata sandi ${target?.name || 'anggota'} berhasil direset & sesi aktifnya dicabut.`
+      );
+
+      void (async () => {
+        try {
+          const realId = await resolveRealId(userId);
+          await apiRequest(`/api/v1/users/${realId}/reset-password`, {
+            method: 'POST',
+            body: JSON.stringify({ new_password: newPassword }),
+          });
+        } catch (err) {
+          dismissToast(toastId);
+          handleApiFailure(err, 'Gagal mereset kata sandi.');
+        }
+      })();
+
+      return true;
     },
-    [resolveRealId, showToast, handleApiFailure]
+    [state.users, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const toggleUserStatus = useCallback(
@@ -1342,59 +1466,108 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!target) return false;
       const nextActive = !target.active;
 
-      // Optimistic status flip (0ms UI feedback)
+      if (target.role === 'Admin' && target.active && !nextActive) {
+        const otherAdmins = state.users.filter(
+          (u) => u.role === 'Admin' && u.active && u.id !== userId
+        );
+        if (otherAdmins.length === 0) {
+          showToast('Tidak dapat menonaktifkan satu-satunya Admin aktif tersisa.', 'error');
+          return false;
+        }
+      }
+
+      // Instant optimistic status flip + instant toast (0ms)
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) => (u.id === userId ? { ...u, active: nextActive } : u)),
       }));
+      const toastId = showToast(
+        `Status ${target.name} diubah menjadi ${nextActive ? 'Aktif' : 'Nonaktif'}.`
+      );
 
-      try {
-        const realId = await resolveRealId(userId);
-        const res = await apiRequest<ApiUser>(`/api/v1/users/${realId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ is_active: nextActive }),
-        });
-        showToast(
-          res.message || `Status ${target.name} diubah menjadi ${nextActive ? 'Aktif' : 'Nonaktif'}.`
-        );
-        return true;
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          users: prev.users.map((u) => (u.id === userId ? { ...u, active: target.active } : u)),
-        }));
-        handleApiFailure(err, 'Gagal mengubah status anggota.');
-        return false;
-      }
+      void (async () => {
+        try {
+          const realId = await resolveRealId(userId);
+          await apiRequest<ApiUser>(`/api/v1/users/${realId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ is_active: nextActive }),
+          });
+        } catch (err) {
+          dismissToast(toastId);
+          setState((prev) => ({
+            ...prev,
+            users: prev.users.map((u) => (u.id === userId ? { ...u, active: target.active } : u)),
+          }));
+          handleApiFailure(err, 'Gagal mengubah status anggota.');
+        }
+      })();
+
+      return true;
     },
-    [state.users, resolveRealId, showToast, handleApiFailure]
+    [state.users, resolveRealId, showToast, dismissToast, handleApiFailure]
   );
 
   const deleteUser = useCallback(
     async (userId: string): Promise<boolean> => {
       const target = state.users.find((u) => u.id === userId);
       if (!target) return false;
-      // Optimistic remove (0ms UI feedback)
+
+      if (userId === state.currentUserId) {
+        showToast('Anda tidak dapat menghapus akun Anda sendiri.', 'error');
+        return false;
+      }
+
+      if (target.role === 'Admin' && target.active) {
+        const otherAdmins = state.users.filter(
+          (u) => u.role === 'Admin' && u.active && u.id !== userId
+        );
+        if (otherAdmins.length === 0) {
+          showToast('Tidak dapat menghapus satu-satunya Admin aktif tersisa.', 'error');
+          return false;
+        }
+      }
+
+      const txCount = state.transactions.filter((t) => t.userId === userId).length;
+      if (txCount > 0) {
+        showToast(
+          `Anggota ini masih memiliki ${txCount} transaksi. Gunakan Nonaktifkan agar riwayat keuangan tetap terjaga.`,
+          'error'
+        );
+        return false;
+      }
+
+      // Instant optimistic remove + instant toast (0ms)
       setState((prev) => ({
         ...prev,
         users: prev.users.filter((u) => u.id !== userId),
       }));
+      const toastId = showToast(`Anggota ${target.name} berhasil dihapus.`);
 
-      try {
-        const realId = await resolveRealId(userId);
-        const res = await apiRequest(`/api/v1/users/${realId}`, { method: 'DELETE' });
-        showToast(res.message);
-        return true;
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          users: prev.users.some((u) => u.id === target.id) ? prev.users : [...prev.users, target],
-        }));
-        handleApiFailure(err, 'Gagal menghapus anggota.');
-        return false;
-      }
+      void (async () => {
+        try {
+          const realId = await resolveRealId(userId);
+          await apiRequest(`/api/v1/users/${realId}`, { method: 'DELETE' });
+        } catch (err) {
+          dismissToast(toastId);
+          setState((prev) => ({
+            ...prev,
+            users: prev.users.some((u) => u.id === target.id) ? prev.users : [...prev.users, target],
+          }));
+          handleApiFailure(err, 'Gagal menghapus anggota.');
+        }
+      })();
+
+      return true;
     },
-    [state.users, resolveRealId, showToast, handleApiFailure]
+    [
+      state.users,
+      state.transactions,
+      state.currentUserId,
+      resolveRealId,
+      showToast,
+      dismissToast,
+      handleApiFailure,
+    ]
   );
 
   const confirmResetDemo = useCallback(async () => {
@@ -1412,6 +1585,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       hydrated,
+      theme,
+      toggleTheme,
       currentUser,
       isAdmin,
       toasts,
@@ -1443,6 +1618,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       hydrated,
+      theme,
+      toggleTheme,
       currentUser,
       isAdmin,
       toasts,

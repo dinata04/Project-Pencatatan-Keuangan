@@ -17,10 +17,11 @@ const PAGE_TITLES: Record<string, string> = {
 export function TopHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, logout } = useApp();
+  const { currentUser, logout, theme, toggleTheme } = useApp();
 
   const title = PAGE_TITLES[pathname] || 'Dashboard Keuangan';
   const roleClass = currentUser?.role === 'Admin' ? 'admin' : 'member';
+  const isDark = theme === 'dark';
 
   const handleLogout = async () => {
     await logout();
@@ -44,16 +45,28 @@ export function TopHeader() {
         </div>
       </div>
 
-      <button
-        type="button"
-        className="logout-btn"
-        onClick={handleLogout}
-        title="Keluar"
-        aria-label="Keluar"
-      >
-        <Icon name="logout" className="ico-btn" strokeWidth={2.1} />
-        <span className="logout-label">Keluar</span>
-      </button>
+      <div className="header-actions">
+        <button
+          type="button"
+          className="theme-toggle-btn"
+          onClick={toggleTheme}
+          title={isDark ? 'Mode Terang' : 'Mode Gelap'}
+          aria-label={isDark ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
+        >
+          <Icon name={isDark ? 'sun' : 'moon'} className="ico-btn" strokeWidth={2.1} />
+        </button>
+
+        <button
+          type="button"
+          className="logout-btn"
+          onClick={handleLogout}
+          title="Keluar"
+          aria-label="Keluar"
+        >
+          <Icon name="logout" className="ico-btn" strokeWidth={2.1} />
+          <span className="logout-label">Keluar</span>
+        </button>
+      </div>
     </header>
   );
 }

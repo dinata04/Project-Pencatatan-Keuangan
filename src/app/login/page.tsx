@@ -6,14 +6,21 @@ import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
 
 export default function LoginPage() {
-  const { currentUser, hydrated, login } = useApp();
+  const { currentUser, hydrated, login, theme, toggleTheme } = useApp();
   const router = useRouter();
+  const isDark = theme === 'dark';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    router.prefetch('/dashboard');
+    // Pre-warm login API route & Supabase TLS keep-alive socket while user types credentials
+    void fetch('/api/v1/auth/login', { method: 'GET', cache: 'no-store' }).catch(() => {});
+  }, [router]);
 
   useEffect(() => {
     if (hydrated && currentUser) {
@@ -43,6 +50,16 @@ export default function LoginPage() {
 
   return (
     <div id="login-screen" className="no-print">
+      <button
+        type="button"
+        className="theme-toggle-btn login-theme-toggle"
+        onClick={toggleTheme}
+        title={isDark ? 'Mode Terang' : 'Mode Gelap'}
+        aria-label={isDark ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
+      >
+        <Icon name={isDark ? 'sun' : 'moon'} className="ico-btn" strokeWidth={2.1} />
+      </button>
+
       <div className="login-card animate-view">
         <div className="login-brand">
           <div className="brand-logo-box">
