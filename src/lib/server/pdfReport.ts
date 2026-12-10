@@ -71,6 +71,7 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   const emerald = rgb(0.02, 0.588, 0.412);
   const rose = rgb(0.882, 0.114, 0.282);
   const lavender = rgb(0.31, 0.275, 0.898);
+  const goldAccent = rgb(0.851, 0.467, 0.024);
   const goldDark = rgb(0.471, 0.208, 0.059);
   const border = rgb(0.91, 0.925, 0.957);
   const subtleBg = rgb(0.945, 0.957, 0.976);
@@ -78,12 +79,13 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   const roseBg = rgb(1, 0.945, 0.949);
   const lavenderBg = rgb(0.961, 0.969, 1);
   const goldBg = rgb(1, 0.984, 0.922);
+  const white = rgb(1, 1, 1);
 
   let page: PDFPage = pdfDoc.addPage([PAGE_W, PAGE_H]);
   let y = PAGE_H - MARGIN;
 
   const ensureSpace = (needed: number) => {
-    if (y - needed < MARGIN + 24) {
+    if (y - needed < MARGIN + 26) {
       page = pdfDoc.addPage([PAGE_W, PAGE_H]);
       y = PAGE_H - MARGIN;
     }
@@ -103,12 +105,11 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     targetPage.drawText(clean, { x: rightX - width, y: posY, size, font, color });
   };
 
-  // --- HEADER ---
-  const white = rgb(1, 1, 1);
+  // --- SIMPLE HEADER: LOGO, TITLE, PERIOD ONLY ---
   const logoSize = 28;
-  const logoY = y - 16;
+  const logoY = y - 24;
 
-  // Brand logo box (matching Sidebar money icon)
+  // Brand logo box (money icon)
   page.drawRectangle({
     x: MARGIN,
     y: logoY,
@@ -116,14 +117,12 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     height: logoSize,
     color: jet,
   });
-  // Top bill accent line
   page.drawLine({
     start: { x: MARGIN + 8, y: logoY + 21 },
     end: { x: MARGIN + 20, y: logoY + 21 },
     thickness: 1.4,
     color: white,
   });
-  // Main banknote outline
   page.drawRectangle({
     x: MARGIN + 5,
     y: logoY + 7,
@@ -132,7 +131,6 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     borderColor: white,
     borderWidth: 1.4,
   });
-  // Center coin
   page.drawCircle({
     x: MARGIN + 14,
     y: logoY + 12.5,
@@ -141,61 +139,26 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     borderWidth: 1.3,
   });
 
-  const brandTextX = MARGIN + logoSize + 9;
   page.drawText('Celengan Kita', {
-    x: brandTextX,
-    y: logoY + 15,
-    size: 14,
+    x: MARGIN + logoSize + 10,
+    y: logoY + 9,
+    size: 14.5,
     font: fontBold,
     color: jet,
   });
-  page.drawText('Tabungan Keluarga', {
-    x: brandTextX,
-    y: logoY + 3,
-    size: 8.5,
-    font: fontBold,
-    color: lavender,
-  });
 
-  y = logoY - 14;
-
-  page.drawText('LAPORAN KEUANGAN BULANAN', {
-    x: MARGIN,
-    y,
-    size: 9.5,
-    font: fontBold,
-    color: lavender,
-  });
-  drawRightText(page, 'Arsip Laporan Keluarga', PAGE_W - MARGIN, y + 12, 9.5, fontBold, jet);
+  drawRightText(page, 'Laporan Keuangan Bulanan', PAGE_W - MARGIN, logoY + 15, 13, fontBold, jet);
   drawRightText(
     page,
-    `Dicetak: ${safeWinAnsi(report.generated_at)}`,
+    `Periode: ${safeWinAnsi(report.period_label)}`,
     PAGE_W - MARGIN,
-    y,
-    8.5,
-    fontRegular,
-    muted
+    logoY + 2,
+    9.5,
+    fontBold,
+    lavender
   );
-  y -= 14;
 
-  page.drawText(`Periode: ${safeWinAnsi(report.period_label)}`, {
-    x: MARGIN,
-    y,
-    size: 10,
-    font: fontBold,
-    color: body,
-  });
-  drawRightText(
-    page,
-    `Laporan_Celengan_Kita_${report.period}.pdf`,
-    PAGE_W - MARGIN,
-    y,
-    8,
-    fontRegular,
-    muted
-  );
-  y -= 12;
-
+  y = logoY - 12;
   page.drawLine({
     start: { x: MARGIN, y },
     end: { x: PAGE_W - MARGIN, y },
@@ -205,6 +168,27 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   y -= 20;
 
   // --- 1. RINGKASAN ARUS KAS ---
+  const incomeCount = report.transactions.filter((t) => t.type === 'income').length;
+  const expenseCount = report.transactions.filter((t) => t.type === 'expense').length;
+  const totalIn = report.summary.total_income;
+  const totalOut = report.summary.total_expense;
+  const net = report.summary.net_cashflow;
+  const rate = report.summary.savings_rate_percent;
+  const expRatio = totalIn > 0 ? Math.min(100, (totalOut / totalIn) * 100) : totalOut > 0 ? 100 : 0;
+  const savedRatio = totalIn > 0 ? Math.max(0, 100 - expRatio) : 0;
+  const statusLabel =
+    totalIn === 0 && totalOut === 0
+      ? 'Belum ada data'
+      : rate >= 30
+        ? 'Sangat Sehat'
+        : rate >= 20
+          ? 'Sehat (>= 20%)'
+          : rate >= 10
+            ? 'Cukup Baik'
+            : net >= 0
+              ? 'Perlu Ditingkatkan'
+              : 'Defisit';
+
   page.drawText('1. RINGKASAN ARUS KAS', {
     x: MARGIN,
     y,
@@ -212,33 +196,46 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     font: fontBold,
     color: jet,
   });
+  drawRightText(
+    page,
+    net >= 0 ? 'STATUS: SURPLUS' : 'STATUS: DEFISIT',
+    PAGE_W - MARGIN,
+    y,
+    8.5,
+    fontBold,
+    net >= 0 ? emerald : rose
+  );
   y -= 10;
 
   const kpiGap = 8;
   const kpiW = (CONTENT_W - kpiGap * 3) / 4;
-  const kpiH = 44;
+  const kpiH = 54;
   const kpis = [
     {
       label: 'Pemasukan',
-      value: formatRpPdf(report.summary.total_income),
+      value: formatRpPdf(totalIn),
+      sub: `${incomeCount} transaksi masuk`,
       bg: mintBg,
       color: emerald,
     },
     {
       label: 'Pengeluaran',
-      value: formatRpPdf(report.summary.total_expense),
+      value: formatRpPdf(totalOut),
+      sub: `${expenseCount} transaksi (${expRatio.toFixed(0)}%)`,
       bg: roseBg,
       color: rose,
     },
     {
-      label: 'Net Cashflow',
-      value: `${report.summary.net_cashflow >= 0 ? '+' : ''}${formatRpPdf(report.summary.net_cashflow)}`,
+      label: 'Arus Kas Bersih',
+      value: `${net >= 0 ? '+' : ''}${formatRpPdf(net)}`,
+      sub: net >= 0 ? 'Sisa dana tersimpan' : 'Melebihi pemasukan',
       bg: subtleBg,
-      color: jet,
+      color: net >= 0 ? emerald : rose,
     },
     {
-      label: 'Savings Rate',
-      value: `${report.summary.savings_rate_percent.toFixed(1)}%`,
+      label: 'Rasio Tabungan',
+      value: `${rate.toFixed(1)}%`,
+      sub: statusLabel,
       bg: lavenderBg,
       color: lavender,
     },
@@ -255,24 +252,87 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     });
     page.drawText(k.label, {
       x: x + 8,
-      y: y - 14,
-      size: 8.5,
+      y: y - 13,
+      size: 8,
       font: fontBold,
       color: muted,
     });
     page.drawText(truncateText(k.value, 20), {
       x: x + 8,
-      y: y - 32,
+      y: y - 30,
       size: 10.5,
       font: fontBold,
       color: k.color,
     });
+    page.drawText(truncateText(k.sub, 24), {
+      x: x + 8,
+      y: y - 44,
+      size: 7.5,
+      font: fontRegular,
+      color: muted,
+    });
   });
-  y -= kpiH + 22;
+  y -= kpiH + 10;
 
-  // --- 2. REKAPITULASI PER KATEGORI ---
-  ensureSpace(60);
-  page.drawText('2. REKAPITULASI PER KATEGORI', {
+  // Cashflow stacked proportion bar
+  if (totalIn > 0 || totalOut > 0) {
+    const boxH = 30;
+    page.drawRectangle({
+      x: MARGIN,
+      y: y - boxH,
+      width: CONTENT_W,
+      height: boxH,
+      color: subtleBg,
+      borderColor: border,
+      borderWidth: 0.7,
+    });
+    page.drawText('Proporsi Penggunaan Pemasukan', {
+      x: MARGIN + 8,
+      y: y - 11,
+      size: 8,
+      font: fontBold,
+      color: body,
+    });
+    drawRightText(
+      page,
+      `Keluar ${expRatio.toFixed(1)}%  |  Tersimpan ${savedRatio.toFixed(1)}%`,
+      PAGE_W - MARGIN - 8,
+      y - 11,
+      8,
+      fontBold,
+      muted
+    );
+    const barX = MARGIN + 8;
+    const barY = y - 23;
+    const barW = CONTENT_W - 16;
+    const barH = 6;
+    page.drawRectangle({ x: barX, y: barY, width: barW, height: barH, color: border });
+    if (expRatio > 0) {
+      page.drawRectangle({
+        x: barX,
+        y: barY,
+        width: (barW * expRatio) / 100,
+        height: barH,
+        color: rose,
+      });
+    }
+    if (savedRatio > 0) {
+      page.drawRectangle({
+        x: barX + (barW * expRatio) / 100,
+        y: barY,
+        width: (barW * savedRatio) / 100,
+        height: barH,
+        color: emerald,
+      });
+    }
+    y -= boxH + 18;
+  } else {
+    y -= 12;
+  }
+
+  // --- 2. REKAPITULASI KATEGORI ---
+  ensureSpace(70);
+  page.drawText('2. REKAPITULASI KATEGORI', {
     x: MARGIN,
     y,
     size: 10.5,
@@ -281,37 +341,41 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   });
   y -= 14;
 
-  page.drawText('Kategori', { x: MARGIN, y, size: 8.5, font: fontBold, color: muted });
-  drawRightText(page, 'Nominal', PAGE_W - MARGIN - 65, y, 8.5, fontBold, muted);
-  drawRightText(page, 'Porsi', PAGE_W - MARGIN, y, 8.5, fontBold, muted);
-  y -= 6;
-  page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_W - MARGIN, y }, thickness: 0.8, color: border });
-  y -= 13;
+  const expenseCats = report.categories.filter((c) => c.type === 'expense');
+  const incomeCats = report.categories.filter((c) => c.type === 'income');
 
-  if (report.categories.length === 0) {
-    page.drawText('Belum ada mutasi pada periode ini.', {
-      x: MARGIN,
-      y,
-      size: 9,
-      font: fontRegular,
-      color: muted,
+  const drawCategoryGroup = (
+    label: string,
+    totalVal: number,
+    rows: MonthlyReportPayload['categories'],
+    accent: ReturnType<typeof rgb>
+  ) => {
+    if (rows.length === 0) return;
+    ensureSpace(30);
+    page.drawText(label, { x: MARGIN, y, size: 8.5, font: fontBold, color: accent });
+    drawRightText(page, formatRpPdf(totalVal), PAGE_W - MARGIN, y, 8.5, fontBold, muted);
+    y -= 5;
+    page.drawLine({
+      start: { x: MARGIN, y },
+      end: { x: PAGE_W - MARGIN, y },
+      thickness: 0.7,
+      color: border,
     });
-    y -= 16;
-  } else {
-    for (const row of report.categories) {
-      ensureSpace(18);
-      const tag = row.type === 'income' ? '[Masuk] ' : '[Keluar] ';
-      page.drawText(truncateText(`${tag}${row.category}`, 45), {
+    y -= 13;
+
+    for (const row of rows) {
+      ensureSpace(22);
+      page.drawText(truncateText(row.category, 38), {
         x: MARGIN,
         y,
         size: 9,
         font: fontBold,
-        color: row.type === 'income' ? emerald : rose,
+        color: jet,
       });
       drawRightText(
         page,
         formatRpPdf(row.amount),
-        PAGE_W - MARGIN - 65,
+        PAGE_W - MARGIN - 48,
         y,
         9,
         fontBold,
@@ -322,27 +386,91 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
         `${row.percent.toFixed(1)}%`,
         PAGE_W - MARGIN,
         y,
-        9,
+        8.5,
         fontRegular,
         muted
       );
-      y -= 15;
+      // Proportion bar below category
+      const barY = y - 5;
+      const pctClamp = Math.max(2, Math.min(100, row.percent));
+      page.drawRectangle({ x: MARGIN, y: barY, width: CONTENT_W, height: 3, color: border });
+      page.drawRectangle({
+        x: MARGIN,
+        y: barY,
+        width: (CONTENT_W * pctClamp) / 100,
+        height: 3,
+        color: accent,
+      });
+      y -= 18;
     }
-  }
-  y -= 10;
+    y -= 4;
+  };
 
-  // --- 3. POSISI ASET (SNAPSHOT) ---
-  ensureSpace(70);
-  page.drawText('3. POSISI ASET (SNAPSHOT)', {
+  if (expenseCats.length === 0 && incomeCats.length === 0) {
+    page.drawText('Belum ada mutasi pada periode ini.', {
+      x: MARGIN,
+      y,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    });
+    y -= 18;
+  } else {
+    drawCategoryGroup('PENGELUARAN', totalOut, expenseCats, rose);
+    drawCategoryGroup('PEMASUKAN', totalIn, incomeCats, emerald);
+  }
+  y -= 8;
+
+  // --- 3. POSISI & KOMPOSISI ASET ---
+  ensureSpace(90);
+  const totalNetWorth = report.asset_snapshot.total_net_worth;
+  const totalGoldVal = report.asset_snapshot.total_gold_valuation;
+  const totalCashVal = Math.max(0, totalNetWorth - totalGoldVal);
+  const cashPct = totalNetWorth > 0 ? (totalCashVal / totalNetWorth) * 100 : 100;
+  const goldPct = totalNetWorth > 0 ? (totalGoldVal / totalNetWorth) * 100 : 0;
+
+  page.drawText('3. POSISI & KOMPOSISI ASET', {
     x: MARGIN,
     y,
     size: 10.5,
     font: fontBold,
     color: jet,
   });
-  y -= 14;
+  drawRightText(
+    page,
+    `Tunai ${cashPct.toFixed(1)}%  |  Emas ${goldPct.toFixed(1)}%`,
+    PAGE_W - MARGIN,
+    y,
+    8.5,
+    fontBold,
+    muted
+  );
+  y -= 9;
+
+  // Asset composition bar
+  page.drawRectangle({ x: MARGIN, y: y - 5, width: CONTENT_W, height: 5, color: border });
+  if (cashPct > 0) {
+    page.drawRectangle({
+      x: MARGIN,
+      y: y - 5,
+      width: (CONTENT_W * cashPct) / 100,
+      height: 5,
+      color: emerald,
+    });
+  }
+  if (goldPct > 0) {
+    page.drawRectangle({
+      x: MARGIN + (CONTENT_W * cashPct) / 100,
+      y: y - 5,
+      width: (CONTENT_W * goldPct) / 100,
+      height: 5,
+      color: goldAccent,
+    });
+  }
+  y -= 17;
 
   page.drawText('Aset / Kantong', { x: MARGIN, y, size: 8.5, font: fontBold, color: muted });
+  drawRightText(page, 'Porsi', PAGE_W - MARGIN - 105, y, 8.5, fontBold, muted);
   drawRightText(page, 'Saldo / Valuasi', PAGE_W - MARGIN, y, 8.5, fontBold, muted);
   y -= 6;
   page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_W - MARGIN, y }, thickness: 0.8, color: border });
@@ -350,7 +478,9 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
 
   for (const p of report.asset_snapshot.pockets) {
     ensureSpace(18);
-    page.drawText(truncateText(p.name, 50), { x: MARGIN, y, size: 9, font: fontBold, color: body });
+    const share = totalNetWorth > 0 ? (p.balance / totalNetWorth) * 100 : 0;
+    page.drawText(truncateText(p.name, 46), { x: MARGIN, y, size: 9, font: fontBold, color: body });
+    drawRightText(page, `${share.toFixed(1)}%`, PAGE_W - MARGIN - 105, y, 8.5, fontRegular, muted);
     drawRightText(page, formatRpPdf(p.balance), PAGE_W - MARGIN, y, 9, fontBold, jet);
     y -= 15;
   }
@@ -367,9 +497,10 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     `Aset Emas (${report.asset_snapshot.total_gold_grams.toFixed(2)} gr)`,
     { x: MARGIN, y, size: 9, font: fontBold, color: goldDark }
   );
+  drawRightText(page, `${goldPct.toFixed(1)}%`, PAGE_W - MARGIN - 105, y, 8.5, fontBold, goldDark);
   drawRightText(
     page,
-    formatRpPdf(report.asset_snapshot.total_gold_valuation),
+    formatRpPdf(totalGoldVal),
     PAGE_W - MARGIN,
     y,
     9,
@@ -381,9 +512,10 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
   page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_W - MARGIN, y }, thickness: 1.2, color: jet });
   y -= 13;
   page.drawText('Total Aset Kita', { x: MARGIN, y, size: 9.5, font: fontBold, color: jet });
+  drawRightText(page, '100.0%', PAGE_W - MARGIN - 105, y, 8.5, fontBold, muted);
   drawRightText(
     page,
-    formatRpPdf(report.asset_snapshot.total_net_worth),
+    formatRpPdf(totalNetWorth),
     PAGE_W - MARGIN,
     y,
     10,
@@ -426,7 +558,7 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     });
   } else {
     for (const tx of report.transactions) {
-      if (y - 18 < MARGIN + 24) {
+      if (y - 18 < MARGIN + 26) {
         page = pdfDoc.addPage([PAGE_W, PAGE_H]);
         y = PAGE_H - MARGIN;
         drawTxHeader();
@@ -476,7 +608,7 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
     }
   }
 
-  // Footers with page numbering
+  // Clean minimal footer with timestamp & page numbering
   const pages = pdfDoc.getPages();
   pages.forEach((p, idx) => {
     p.drawLine({
@@ -485,16 +617,16 @@ export async function generateMonthlyReportPdf(report: MonthlyReportPayload): Pr
       thickness: 0.6,
       color: border,
     });
-    p.drawText('Celengan Kita - Laporan Keuangan Keluarga', {
+    p.drawText('Celengan Kita', {
       x: MARGIN,
       y: MARGIN - 2,
       size: 8,
-      font: fontRegular,
+      font: fontBold,
       color: muted,
     });
     drawRightText(
       p,
-      `Halaman ${idx + 1} dari ${pages.length}`,
+      `Dicetak ${safeWinAnsi(report.generated_at)}  |  Halaman ${idx + 1} dari ${pages.length}`,
       PAGE_W - MARGIN,
       MARGIN - 2,
       8,
