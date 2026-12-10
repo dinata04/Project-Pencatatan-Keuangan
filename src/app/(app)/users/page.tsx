@@ -4,9 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
-import { Modal } from '@/components/ui/Modal';
 import { UserModal } from '@/components/modals/UserModal';
 import { ResetPasswordModal } from '@/components/modals/ResetPasswordModal';
+import { ConfirmDeleteModal } from '@/components/modals/ConfirmDeleteModal';
 import type { User } from '@/types/finance';
 
 export default function UsersPage() {
@@ -26,7 +26,6 @@ export default function UsersPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetPassTarget, setResetPassTarget] = useState<User | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (hydrated && currentUser && !isAdmin) {
@@ -327,49 +326,32 @@ export default function UsersPage() {
         onClose={() => setResetPassTarget(null)}
       />
 
-      <Modal
+      <ConfirmDeleteModal
         open={!!deleteTarget}
         title="Hapus Anggota Keluarga?"
-        subtitle="Tindakan ini menghapus akun secara permanen jika belum memiliki riwayat transaksi."
-        onClose={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-      >
-        {deleteTarget ? (
+        description={
           <>
-            <p style={{ fontSize: '15px', color: 'var(--text-body)', marginBottom: '20px' }}>
-              Apakah Anda yakin ingin menghapus akun <strong>{deleteTarget.name}</strong> (
-              {deleteTarget.email})? Jika anggota ini sudah memiliki riwayat transaksi atau aset
-              emas, sistem akan menolak penghapusan dan menyarankan <strong>Nonaktifkan</strong>.
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                className="btn btn-subtle"
-                style={{ flex: 1 }}
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger-soft"
-                style={{ flex: 1, opacity: deleting ? 0.7 : 1 }}
-                disabled={deleting}
-                onClick={async () => {
-                  setDeleting(true);
-                  const ok = await deleteUser(deleteTarget.id);
-                  setDeleting(false);
-                  if (ok) setDeleteTarget(null);
-                }}
-              >
-                {deleting ? 'Menghapus...' : 'Hapus Permanen'}
-              </button>
-            </div>
+            Apakah Anda yakin ingin menghapus akun <strong>{deleteTarget?.name}</strong>? Akun
+            hanya dapat dihapus jika belum memiliki riwayat transaksi.
           </>
-        ) : null}
-      </Modal>
+        }
+        detail={
+          deleteTarget ? (
+            <div className="confirm-delete-meta">
+              <div>
+                <span className="confirm-delete-label">Email</span>
+                <strong>{deleteTarget.email}</strong>
+              </div>
+              <div>
+                <span className="confirm-delete-label">Role</span>
+                <strong>{deleteTarget.role}</strong>
+              </div>
+            </div>
+          ) : null
+        }
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteUser(deleteTarget.id) : false)}
+      />
     </div>
   );
 }

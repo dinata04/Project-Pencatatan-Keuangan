@@ -13,6 +13,7 @@ import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
 import { GoldPriceSlider } from '@/components/ui/GoldPriceSlider';
 import { GoldModal } from '@/components/modals/GoldModal';
+import { ConfirmDeleteModal } from '@/components/modals/ConfirmDeleteModal';
 import type { GoldAsset } from '@/types/finance';
 
 export default function GoldPage() {
@@ -20,6 +21,7 @@ export default function GoldPage() {
 
   const [goldModalOpen, setGoldModalOpen] = useState(false);
   const [editingGold, setEditingGold] = useState<GoldAsset | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<GoldAsset | null>(null);
   const [syncingPrices, setSyncingPrices] = useState(false);
 
   const handleSyncPrices = async () => {
@@ -220,7 +222,7 @@ export default function GoldPage() {
                           className="icon-btn danger"
                           title="Hapus"
                           aria-label="Hapus aset emas"
-                          onClick={() => deleteGold(g.id)}
+                          onClick={() => setDeleteTarget(g)}
                         >
                           <Icon name="trash" className="ico-action" />
                         </button>
@@ -337,7 +339,7 @@ export default function GoldPage() {
                               type="button"
                               className="icon-btn danger"
                               title="Hapus"
-                              onClick={() => deleteGold(g.id)}
+                              onClick={() => setDeleteTarget(g)}
                             >
                               <Icon name="trash" className="ico-action" />
                             </button>
@@ -357,6 +359,42 @@ export default function GoldPage() {
         open={goldModalOpen}
         gold={editingGold}
         onClose={() => setGoldModalOpen(false)}
+      />
+
+      <ConfirmDeleteModal
+        open={!!deleteTarget}
+        title="Hapus Aset Emas?"
+        description={
+          <>
+            Apakah Anda yakin ingin menghapus kepemilikan emas{' '}
+            <strong>{deleteTarget?.brand}</strong> dari portofolio keluarga?
+          </>
+        }
+        detail={
+          deleteTarget ? (
+            <div className="confirm-delete-meta">
+              <div>
+                <span className="confirm-delete-label">Berat × Keping</span>
+                <strong className="tabular-nums">
+                  {deleteTarget.grams} gr × {deleteTarget.pieces} kpg (
+                  {(deleteTarget.grams * deleteTarget.pieces).toFixed(2)} gr)
+                </strong>
+              </div>
+              <div>
+                <span className="confirm-delete-label">Nilai Saat Ini</span>
+                <strong className="tabular-nums">
+                  {formatRp(getGoldValuation(deleteTarget, state.goldPrices))}
+                </strong>
+              </div>
+              <div>
+                <span className="confirm-delete-label">Tanggal Beli</span>
+                <strong>{formatDateID(deleteTarget.buyDate)}</strong>
+              </div>
+            </div>
+          ) : null
+        }
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteGold(deleteTarget.id) : false)}
       />
     </div>
   );

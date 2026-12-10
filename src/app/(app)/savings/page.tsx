@@ -259,10 +259,16 @@ export default function SavingsPage() {
           </>
         ) : deleteTarget ? (
           <>
-            <p style={{ fontSize: '15px', color: 'var(--text-body)', marginBottom: '20px' }}>
-              Apakah Anda yakin ingin menghapus kantong <strong>{deleteTarget.name}</strong>?
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div className="confirm-delete-body">
+              <div className="confirm-delete-icon">
+                <Icon name="trash" className="ico-card" strokeWidth={2.1} />
+              </div>
+              <div className="confirm-delete-text">
+                Apakah Anda yakin ingin menghapus kantong tabungan{' '}
+                <strong>{deleteTarget.name}</strong>?
+              </div>
+            </div>
+            <div className="confirm-delete-actions">
               <button
                 type="button"
                 className="btn btn-subtle"
@@ -273,11 +279,11 @@ export default function SavingsPage() {
               </button>
               <button
                 type="button"
-                className="btn btn-danger-soft"
+                className="btn btn-danger"
                 style={{ flex: 1 }}
                 onClick={handleConfirmDelete}
               >
-                Hapus Kantong
+                Hapus
               </button>
             </div>
           </>

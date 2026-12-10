@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ReceiptModal } from '@/components/modals/ReceiptModal';
+import { ConfirmDeleteModal } from '@/components/modals/ConfirmDeleteModal';
 import type { Transaction } from '@/types/finance';
 
 interface TxSimpleFilters {
@@ -46,6 +47,7 @@ export default function TransactionsPage() {
   const [filters, setFilters] = useState<TxSimpleFilters>(INITIAL_FILTERS);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewingReceipt, setViewingReceipt] = useState<Transaction | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
 
   const allCategories = useMemo(
     () => Array.from(new Set([...CATEGORIES.income, ...CATEGORIES.expense])),
@@ -318,7 +320,7 @@ export default function TransactionsPage() {
                           className="icon-btn danger"
                           title="Hapus"
                           aria-label="Hapus transaksi"
-                          onClick={() => deleteTransaction(t.id)}
+                          onClick={() => setDeleteTarget(t)}
                         >
                           <Icon name="trash" className="ico-action" />
                         </button>
@@ -458,7 +460,7 @@ export default function TransactionsPage() {
                               type="button"
                               className="icon-btn danger"
                               title="Hapus"
-                              onClick={() => deleteTransaction(t.id)}
+                              onClick={() => setDeleteTarget(t)}
                             >
                               <Icon name="trash" className="ico-action" />
                             </button>
@@ -530,6 +532,48 @@ export default function TransactionsPage() {
       <ReceiptModal
         transaction={viewingReceipt}
         onClose={() => setViewingReceipt(null)}
+      />
+
+      <ConfirmDeleteModal
+        open={!!deleteTarget}
+        title="Hapus Transaksi?"
+        description={
+          <>
+            Apakah Anda yakin ingin menghapus transaksi{' '}
+            <strong>{deleteTarget?.category}</strong>? Saldo kantong terkait akan otomatis
+            disesuaikan kembali.
+          </>
+        }
+        detail={
+          deleteTarget ? (
+            <div className="confirm-delete-meta">
+              <div>
+                <span className="confirm-delete-label">Nominal</span>
+                <strong
+                  className="tabular-nums"
+                  style={{
+                    color: deleteTarget.type === 'income' ? 'var(--emerald)' : 'var(--rose-600)',
+                  }}
+                >
+                  {deleteTarget.type === 'income' ? '+' : '-'}
+                  {formatRp(deleteTarget.amount)}
+                </strong>
+              </div>
+              <div>
+                <span className="confirm-delete-label">Tanggal</span>
+                <strong>{formatDateID(deleteTarget.date)}</strong>
+              </div>
+              {deleteTarget.note ? (
+                <div>
+                  <span className="confirm-delete-label">Catatan</span>
+                  <strong>{deleteTarget.note}</strong>
+                </div>
+              ) : null}
+            </div>
+          ) : null
+        }
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteTransaction(deleteTarget.id) : false)}
       />
     </div>
   );
