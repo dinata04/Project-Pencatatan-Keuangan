@@ -44,7 +44,7 @@ export default function LoginPage() {
     router.replace('/dashboard');
   };
 
-  if (!hydrated || currentUser) {
+  if (currentUser) {
     return null;
   }
 

@@ -294,6 +294,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Maps temporary optimistic IDs to their in-flight creation promise / resolved DB UUID
   const pendingIdsRef = useRef<Map<string, Promise<string>>>(new Map());
   const resolvedIdsRef = useRef<Map<string, string>>(new Map());
+  const sessionEpochRef = useRef(0);
 
   const makeTempId = (prefix: string) =>
     `temp-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -386,14 +387,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     let active = true;
+    const epoch = sessionEpochRef.current;
     (async () => {
       try {
         const res = await apiRequest<ApiBootstrap>('/api/v1/bootstrap');
-        if (!active) return;
+        if (!active || sessionEpochRef.current !== epoch) return;
         applyBootstrap(res.data);
       } catch {
-        if (!active) return;
-        setState(EMPTY_STATE);
+        if (!active || sessionEpochRef.current !== epoch) return;
+        setState((prev) => (prev.currentUserId ? prev : EMPTY_STATE));
       } finally {
         if (active) setHydrated(true);
       }
@@ -441,11 +443,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           false
         );
 
+        sessionEpochRef.current += 1;
         if (res.data.bootstrap) {
           applyBootstrap(res.data.bootstrap);
         } else {
           await refreshAllData();
         }
+        setHydrated(true);
         showToast(res.message || `Selamat datang di Celengan Kita, ${res.data.user.full_name}!`);
         return { ok: true };
       } catch (err) {
@@ -460,7 +464,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    sessionEpochRef.current += 1;
     setState(EMPTY_STATE);
+    setHydrated(true);
     showToast('Anda telah keluar dari Celengan Kita.', 'info');
     try {
       await apiRequest('/api/v1/auth/logout', { method: 'POST' }, false);

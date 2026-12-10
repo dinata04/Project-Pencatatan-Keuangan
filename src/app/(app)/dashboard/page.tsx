@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { POCKET_THEMES } from '@/data/seed';
 import {
@@ -24,8 +24,25 @@ const MONTHS = [
   { key: '2026-12', label: 'Des' },
 ];
 
+const MOBILE_TX_PAGE_SIZE = 5;
+
+function getMobilePageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push('ellipsis');
+  for (let i = start; i <= end; i += 1) pages.push(i);
+  if (end < total - 1) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
 export default function DashboardPage() {
   const { state } = useApp();
+  const [mobileTxPage, setMobileTxPage] = useState(1);
 
   const totalSavings = getTotalSavings(state.pockets);
   const totalGold = getTotalGoldValue(state.golds, state.goldPrices);
@@ -63,9 +80,36 @@ export default function DashboardPage() {
   const cashStroke = (cashPct / 100) * circumference;
   const goldStroke = (goldSharePct / 100) * circumference;
 
-  const recentTransactions = [...state.transactions]
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-    .slice(0, 5);
+  const sortedTransactions = useMemo(
+    () =>
+      [...state.transactions].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [state.transactions]
+  );
+
+  // Website/desktop view keeps 5 latest transactions unchanged
+  const recentTransactions = useMemo(
+    () => sortedTransactions.slice(0, 5),
+    [sortedTransactions]
+  );
+
+  // Mobile view paginates with max 5 transactions per page
+  const mobileTotalPages = Math.max(1, Math.ceil(sortedTransactions.length / MOBILE_TX_PAGE_SIZE));
+  const safeMobilePage = Math.min(mobileTxPage, mobileTotalPages);
+
+  useEffect(() => {
+    if (mobileTxPage > mobileTotalPages) {
+      setMobileTxPage(mobileTotalPages);
+    }
+  }, [mobileTxPage, mobileTotalPages]);
+
+  const mobilePaginatedTx = useMemo(() => {
+    const startIdx = (safeMobilePage - 1) * MOBILE_TX_PAGE_SIZE;
+    return sortedTransactions.slice(startIdx, startIdx + MOBILE_TX_PAGE_SIZE);
+  }, [sortedTransactions, safeMobilePage]);
+
+  const mobileRangeStart =
+    sortedTransactions.length === 0 ? 0 : (safeMobilePage - 1) * MOBILE_TX_PAGE_SIZE + 1;
+  const mobileRangeEnd = Math.min(safeMobilePage * MOBILE_TX_PAGE_SIZE, sortedTransactions.length);
 
   return (
     <div className="stack-section">
@@ -423,12 +467,12 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {/* Mobile Card View (< 640px) */}
+        {/* Mobile Card View (< 640px): Max 5 items per page with pagination */}
         <div className="mobile-only-list">
-          {recentTransactions.length === 0 ? (
+          {mobilePaginatedTx.length === 0 ? (
             <div className="mobile-empty-box">Belum ada riwayat transaksi.</div>
           ) : (
-            recentTransactions.map((t) => {
+            mobilePaginatedTx.map((t) => {
               const pocket = state.pockets.find((p) => p.id === t.pocketId);
               const author = state.users.find((u) => u.id === t.userId);
               const isTransfer = t.type === 'transfer_in' || t.type === 'transfer_out';
@@ -469,6 +513,59 @@ export default function DashboardPage() {
               );
             })
           )}
+
+          {sortedTransactions.length > MOBILE_TX_PAGE_SIZE ? (
+            <div className="pagination-bar" style={{ marginTop: '6px' }}>
+              <div className="pagination-info tabular-nums">
+                Menampilkan <strong>{mobileRangeStart}–{mobileRangeEnd}</strong> dari{' '}
+                <strong>{sortedTransactions.length}</strong> transaksi
+              </div>
+
+              <div
+                className="pagination-controls"
+                role="navigation"
+                aria-label="Navigasi Riwayat Transaksi Mobile"
+              >
+                <button
+                  type="button"
+                  className="page-btn"
+                  disabled={safeMobilePage <= 1}
+                  onClick={() => setMobileTxPage((p) => Math.max(1, p - 1))}
+                  aria-label="Halaman sebelumnya"
+                >
+                  <Icon name="chevronLeft" className="ico-action" strokeWidth={2.2} />
+                </button>
+
+                {getMobilePageNumbers(safeMobilePage, mobileTotalPages).map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`m-ellipsis-${idx}`} className="page-ellipsis">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={`m-page-${item}`}
+                      type="button"
+                      className={`page-btn tabular-nums ${safeMobilePage === item ? 'active' : ''}`}
+                      aria-current={safeMobilePage === item ? 'page' : undefined}
+                      onClick={() => setMobileTxPage(item)}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  className="page-btn"
+                  disabled={safeMobilePage >= mobileTotalPages}
+                  onClick={() => setMobileTxPage((p) => Math.min(mobileTotalPages, p + 1))}
+                  aria-label="Halaman berikutnya"
+                >
+                  <Icon name="chevronRight" className="ico-action" strokeWidth={2.2} />
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Desktop Table View (>= 640px) */}
