@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { POCKET_THEMES } from '@/data/seed';
 import {
   formatDateID,
   formatRp,
+  getPaydayCycle,
+  getRecentPaydayCycles,
   getTotalGoldBuyCost,
   getTotalGoldGrams,
   getTotalGoldValue,
@@ -13,36 +15,34 @@ import {
 } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
+import { Select } from '@/components/ui/Select';
 import { GoldPriceSlider } from '@/components/ui/GoldPriceSlider';
 
-const MONTHS = [
-  { key: '2026-07', label: 'Jul' },
-  { key: '2026-08', label: 'Agu' },
-  { key: '2026-09', label: 'Sep' },
-  { key: '2026-10', label: 'Okt' },
-  { key: '2026-11', label: 'Nov' },
-  { key: '2026-12', label: 'Des' },
-];
-
-const MOBILE_TX_PAGE_SIZE = 5;
-
-function getMobilePageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
-  if (total <= 5) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-  const pages: Array<number | 'ellipsis'> = [1];
-  const start = Math.max(2, current - 1);
-  const end = Math.min(total - 1, current + 1);
-  if (start > 2) pages.push('ellipsis');
-  for (let i = start; i <= end; i += 1) pages.push(i);
-  if (end < total - 1) pages.push('ellipsis');
-  pages.push(total);
-  return pages;
-}
-
 export default function DashboardPage() {
-  const { state } = useApp();
-  const [mobileTxPage, setMobileTxPage] = useState(1);
+  const { state, currentUser } = useApp();
+  const [cashflowRange, setCashflowRange] = useState<'3' | '6' | '12'>('6');
+  const [hoveredBarKey, setHoveredBarKey] = useState<string | null>(null);
+
+  const currentCycle = useMemo(() => getPaydayCycle(), []);
+  const recentCycles = useMemo(() => getRecentPaydayCycles(Number(cashflowRange)), [cashflowRange]);
+
+  const greetingInfo = useMemo(() => {
+    const now = new Date();
+    const hour = now.getHours();
+    let salutation = 'Selamat malam';
+    if (hour >= 4 && hour < 11) salutation = 'Selamat pagi';
+    else if (hour >= 11 && hour < 15) salutation = 'Selamat siang';
+    else if (hour >= 15 && hour < 18) salutation = 'Selamat sore';
+
+    const dateLabel = now.toLocaleDateString('id-ID', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    return { salutation, dateLabel };
+  }, []);
 
   const totalSavings = getTotalSavings(state.pockets);
   const totalGold = getTotalGoldValue(state.golds, state.goldPrices);
@@ -53,20 +53,25 @@ export default function DashboardPage() {
   const goldPct = goldCost > 0 ? ((goldDiff / goldCost) * 100).toFixed(1) : '0.0';
   const goldPos = goldDiff >= 0;
 
-  const decTx = state.transactions.filter((t) => t.date && t.date.startsWith('2026-12'));
-  const monthIn = decTx
+  const periodTx = state.transactions.filter(
+    (t) => t.date && t.date >= currentCycle.startDate && t.date <= currentCycle.endDate
+  );
+  const monthIn = periodTx
     .filter((t) => t.type === 'income')
     .reduce((sum, t) => sum + Number(t.amount), 0);
-  const monthOut = decTx
+  const monthOut = periodTx
     .filter((t) => t.type === 'expense')
     .reduce((sum, t) => sum + Number(t.amount), 0);
   const surplus = monthIn - monthOut;
 
-  const monthlyStats = MONTHS.map((m) => {
-    const list = state.transactions.filter((t) => t.date && t.date.startsWith(m.key));
+  const monthlyStats = recentCycles.map((c) => {
+    const list = state.transactions.filter(
+      (t) => t.date && t.date >= c.startDate && t.date <= c.endDate
+    );
     return {
-      key: m.key,
-      label: m.label,
+      key: c.key,
+      label: c.shortLabel,
+      range: c.rangeLabel,
       inc: list.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0),
       exp: list.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0),
     };
@@ -80,46 +85,129 @@ export default function DashboardPage() {
   const cashStroke = (cashPct / 100) * circumference;
   const goldStroke = (goldSharePct / 100) * circumference;
 
-  const sortedTransactions = useMemo(
+  const recentTransactions = useMemo(
     () =>
-      [...state.transactions].sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+      [...state.transactions]
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .slice(0, 5),
     [state.transactions]
   );
 
-  // Website/desktop view keeps 5 latest transactions unchanged
-  const recentTransactions = useMemo(
-    () => sortedTransactions.slice(0, 5),
-    [sortedTransactions]
-  );
-
-  // Mobile view paginates with max 5 transactions per page
-  const mobileTotalPages = Math.max(1, Math.ceil(sortedTransactions.length / MOBILE_TX_PAGE_SIZE));
-  const safeMobilePage = Math.min(mobileTxPage, mobileTotalPages);
-
-  useEffect(() => {
-    if (mobileTxPage > mobileTotalPages) {
-      setMobileTxPage(mobileTotalPages);
-    }
-  }, [mobileTxPage, mobileTotalPages]);
-
-  const mobilePaginatedTx = useMemo(() => {
-    const startIdx = (safeMobilePage - 1) * MOBILE_TX_PAGE_SIZE;
-    return sortedTransactions.slice(startIdx, startIdx + MOBILE_TX_PAGE_SIZE);
-  }, [sortedTransactions, safeMobilePage]);
-
-  const mobileRangeStart =
-    sortedTransactions.length === 0 ? 0 : (safeMobilePage - 1) * MOBILE_TX_PAGE_SIZE + 1;
-  const mobileRangeEnd = Math.min(safeMobilePage * MOBILE_TX_PAGE_SIZE, sortedTransactions.length);
-
   return (
     <div className="stack-section">
+      {/* GREETING HERO BANNER (FOREST & MINT STYLE) */}
+      <section className="greeting-hero">
+        <div className="greeting-hero-copy">
+          <h2 className="greeting-hero-title">
+            {greetingInfo.salutation}, {currentUser?.name || 'Keluarga'}!
+          </h2>
+          <p className="greeting-hero-sub">
+            Semoga hari ini penuh berkah dan kondisi keuangan keluarga kita semakin sehat.
+          </p>
+          <div className="greeting-date-pill">
+            <Icon name="calendar" className="ico-action" />
+            <span>{greetingInfo.dateLabel}</span>
+          </div>
+        </div>
+
+        <div className="greeting-hero-art" aria-hidden="true">
+          <svg
+            viewBox="0 0 380 145"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            style={{ width: '100%', height: 'auto', display: 'block' }}
+          >
+            {/* Soft green hills */}
+            <ellipse cx="110" cy="145" rx="120" ry="48" fill="#C7DEC9" />
+            <ellipse cx="290" cy="148" rx="135" ry="52" fill="#B2D2B6" />
+            {/* Cozy pastel house left */}
+            <rect x="42" y="74" width="46" height="38" rx="3" fill="#F9F4E8" />
+            <path d="M36 76L65 52L94 76H36Z" fill="#7FA989" />
+            <rect x="52" y="84" width="10" height="10" rx="2" fill="#D4E6D8" />
+            <rect x="68" y="84" width="10" height="10" rx="2" fill="#D4E6D8" />
+            {/* Cozy pastel house right */}
+            <rect x="292" y="68" width="52" height="44" rx="3" fill="#FBF6EC" />
+            <path d="M286 70L318 44L350 70H286Z" fill="#6E9C7B" />
+            <rect x="303" y="80" width="11" height="12" rx="2" fill="#D4E6D8" />
+            <rect x="322" y="80" width="11" height="12" rx="2" fill="#D4E6D8" />
+            {/* Trees */}
+            <circle cx="24" cy="96" r="18" fill="#8FB996" />
+            <circle cx="360" cy="92" r="20" fill="#7CA984" />
+            {/* Father */}
+            <path d="M168 145C168 112 180 96 200 96C220 96 232 112 232 145" fill="#2E7D54" />
+            <circle cx="200" cy="68" r="21" fill="#F4C7A6" />
+            <path
+              d="M179 64C179 50 189 42 201 42C214 42 222 50 221 63C216 56 208 53 200 53C191 53 184 57 179 64Z"
+              fill="#2A2623"
+            />
+            <circle cx="193" cy="68" r="2" fill="#2A2623" />
+            <circle cx="207" cy="68" r="2" fill="#2A2623" />
+            <path
+              d="M194 76C197 80 203 80 206 76"
+              stroke="#2A2623"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+            {/* Mother */}
+            <path d="M226 145C226 114 238 98 256 98C274 98 286 114 286 145" fill="#F2E4CE" />
+            <path
+              d="M234 68C234 50 245 43 257 43C270 43 282 53 282 74C282 88 276 98 270 100L234 95V68Z"
+              fill="#3B2B23"
+            />
+            <circle cx="256" cy="70" r="19" fill="#F6CCA9" />
+            <path
+              d="M238 66C243 56 254 53 268 57C272 58 274 63 275 67C268 61 254 58 238 66Z"
+              fill="#3B2B23"
+            />
+            <circle cx="250" cy="70" r="1.9" fill="#2A2623" />
+            <circle cx="262" cy="70" r="1.9" fill="#2A2623" />
+            <path
+              d="M251 77C254 81 259 81 262 77"
+              stroke="#2A2623"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+            {/* Son (left) */}
+            <path d="M128 145C128 122 138 112 152 112C166 112 176 122 176 145" fill="#349664" />
+            <circle cx="152" cy="92" r="15" fill="#F4C7A6" />
+            <path
+              d="M137 90C137 79 144 74 153 74C162 74 168 80 167 90C162 84 156 82 151 82C145 82 141 85 137 90Z"
+              fill="#2A2623"
+            />
+            <circle cx="147" cy="92" r="1.6" fill="#2A2623" />
+            <circle cx="157" cy="92" r="1.6" fill="#2A2623" />
+            <path
+              d="M148 98C150 101 154 101 156 98"
+              stroke="#2A2623"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            {/* Daughter (front right) */}
+            <path d="M206 145C206 126 215 118 228 118C241 118 250 126 250 145" fill="#F2994A" />
+            <circle cx="228" cy="100" r="14" fill="#F6CCA9" />
+            <path
+              d="M214 98C214 88 221 83 228 83C236 83 242 89 242 99C237 93 233 91 228 91C223 91 218 93 214 98Z"
+              fill="#3B2B23"
+            />
+            <circle cx="223.5" cy="100" r="1.5" fill="#2A2623" />
+            <circle cx="232.5" cy="100" r="1.5" fill="#2A2623" />
+            <path
+              d="M224.5 105.5C226.5 108 229.5 108 231.5 105.5"
+              stroke="#2A2623"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      </section>
+
       {/* SECTION 1: TOTAL ASET KITA (STATIC, NO BUTTONS, NO LINKS) */}
       <section className="hero-networth">
         <div className="hero-label">Total Aset Kita</div>
         <div className="hero-amount tabular-nums">{formatRp(totalNetWorth)}</div>
         <div className="hero-pills">
           <span className={`pill ${surplus >= 0 ? 'pill-mint' : 'pill-rose'} tabular-nums`}>
-            Surplus Des 2026: {surplus >= 0 ? '+' : ''}
+            {surplus >= 0 ? 'Surplus' : 'Defisit'} ({currentCycle.shortRange}): {surplus >= 0 ? '+' : ''}
             {formatRp(surplus)}
           </span>
           <span className="pill pill-white tabular-nums">{state.pockets.length} Kantong Aktif</span>
@@ -140,9 +228,9 @@ export default function DashboardPage() {
             }}
           >
             <span className="pill pill-gold">Aset Emas</span>
-            <span className="pill pill-white" style={{ fontSize: '12.5px' }}>
+            <span className="pill pill-white pill-wrap" style={{ fontSize: '12.5px' }}>
               <span className="role-dot dot-pulse" style={{ background: 'var(--emerald)' }} />
-              Live • {state.goldLastUpdated}
+              <span>Live • {state.goldLastUpdated}</span>
             </span>
           </div>
           <div className="kpi-value tabular-nums" style={{ fontSize: '28px' }}>
@@ -185,7 +273,7 @@ export default function DashboardPage() {
               gap: '8px',
             }}
           >
-            <span className="kpi-label">Pemasukan Bulan Ini</span>
+            <span className="kpi-label">Pemasukan Periode Ini</span>
             <div
               className="icon-box theme-mint"
               style={{ width: '36px', height: '36px', borderRadius: '12px' }}
@@ -196,7 +284,7 @@ export default function DashboardPage() {
           <div className="kpi-value tabular-nums" style={{ color: 'var(--emerald)' }}>
             {formatRp(monthIn)}
           </div>
-          <div className="kpi-foot">Desember 2026</div>
+          <div className="kpi-foot">{currentCycle.rangeLabel}</div>
         </div>
 
         <div className="cashflow-card">
@@ -208,7 +296,7 @@ export default function DashboardPage() {
               gap: '8px',
             }}
           >
-            <span className="kpi-label">Pengeluaran Bulan Ini</span>
+            <span className="kpi-label">Pengeluaran Periode Ini</span>
             <div
               className="icon-box theme-rose"
               style={{ width: '36px', height: '36px', borderRadius: '12px' }}
@@ -219,80 +307,110 @@ export default function DashboardPage() {
           <div className="kpi-value tabular-nums" style={{ color: 'var(--rose-600)' }}>
             {formatRp(monthOut)}
           </div>
-          <div className="kpi-foot">Desember 2026</div>
+          <div className="kpi-foot">{currentCycle.rangeLabel}</div>
         </div>
       </section>
 
-      {/* SECTION 4: CHARTS (ARUS KAS 6 BULAN & KOMPOSISI ASET, STATIC) */}
+      {/* SECTION 4: CHARTS (ARUS KAS & KOMPOSISI ASET) */}
       <section className="grid-charts">
         <div className="card">
-          <div className="section-head" style={{ marginBottom: '10px' }}>
-            <div>
-              <h3 className="section-title">Arus Kas 6 Bulan Terakhir</h3>
-              <p className="section-sub">Perbandingan pemasukan &amp; pengeluaran keluarga</p>
+          <div className="cashflow-chart-head">
+            <div className="cashflow-chart-title-wrap">
+              <span className="icon-box theme-mint cashflow-chart-ico">
+                <Icon name="trendingUp" className="ico-btn" strokeWidth={2.2} />
+              </span>
+              <div>
+                <h3 className="section-title">Arus Kas</h3>
+                <p className="section-sub">Cut-off gajian tgl 25 setiap bulan</p>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '13px', fontWeight: 700 }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  color: 'var(--emerald)',
-                }}
-              >
-                <span
-                  style={{
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '3px',
-                    background: 'var(--emerald)',
+
+            <div className="cashflow-chart-controls">
+              <div className="cashflow-legend">
+                <span className="cashflow-legend-item" style={{ color: 'var(--emerald)' }}>
+                  <span className="cashflow-legend-dot" style={{ background: 'var(--emerald)' }} />
+                  Masuk
+                </span>
+                <span className="cashflow-legend-item" style={{ color: 'var(--rose-600)' }}>
+                  <span className="cashflow-legend-dot" style={{ background: 'var(--rose-600)' }} />
+                  Keluar
+                </span>
+              </div>
+
+              <div className="cashflow-range-select">
+                <Select
+                  ariaLabel="Filter Periode Arus Kas"
+                  value={cashflowRange}
+                  onChange={(val) => {
+                    setCashflowRange(val as '3' | '6' | '12');
+                    setHoveredBarKey(null);
                   }}
+                  tone="mint"
+                  options={[
+                    { value: '3', label: '3 Bulan Terakhir' },
+                    { value: '6', label: '6 Bulan Terakhir' },
+                    { value: '12', label: '1 Tahun Terakhir' },
+                  ]}
                 />
-                Masuk
-              </span>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  color: 'var(--rose-600)',
-                }}
-              >
-                <span
-                  style={{
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '3px',
-                    background: 'var(--rose-600)',
-                  }}
-                />
-                Keluar
-              </span>
+              </div>
             </div>
           </div>
 
-          <div className="bar-chart">
-            {monthlyStats.map((m) => {
-              const hIn = Math.max(4, Math.round((m.inc / maxBar) * 145));
-              const hOut = Math.max(4, Math.round((m.exp / maxBar) * 145));
-              return (
-                <div key={m.key} className="bar-col">
-                  <div className="bar-pair">
-                    <div
-                      className="bar-stick bar-in"
-                      style={{ height: `${hIn}px` }}
-                      title={`Masuk ${m.label}: ${formatRp(m.inc)}`}
-                    />
-                    <div
-                      className="bar-stick bar-out"
-                      style={{ height: `${hOut}px` }}
-                      title={`Keluar ${m.label}: ${formatRp(m.exp)}`}
-                    />
+          <div className={`bar-chart-scroll ${cashflowRange === '12' ? 'is-scrollable' : ''}`}>
+            <div
+              className={`bar-chart ${cashflowRange === '12' ? 'is-compact' : ''}`}
+              style={{ ['--bar-cols' as string]: monthlyStats.length }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') setHoveredBarKey(null);
+              }}
+            >
+              {monthlyStats.map((m, idx) => {
+                const hIn = Math.max(4, Math.round((m.inc / maxBar) * 140));
+                const hOut = Math.max(4, Math.round((m.exp / maxBar) * 140));
+                const isHovered = hoveredBarKey === m.key;
+                const tooltipAlign =
+                  idx <= 1
+                    ? 'align-left'
+                    : idx >= monthlyStats.length - 2
+                      ? 'align-right'
+                      : 'align-center';
+
+                return (
+                  <div
+                    key={m.key}
+                    className={`bar-col ${isHovered ? 'is-hovered' : ''}`}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setHoveredBarKey(m.key);
+                    }}
+                    onClick={() => setHoveredBarKey((prev) => (prev === m.key ? null : m.key))}
+                  >
+                    <div className={`bar-tooltip ${tooltipAlign} ${isHovered ? 'visible' : ''}`}>
+                      <div className="bar-tooltip-title">{m.range}</div>
+                      <div className="bar-tooltip-row">
+                        <span className="bar-tooltip-label">
+                          <span className="bar-tooltip-dot" style={{ background: '#4ADE80' }} />
+                          Masuk
+                        </span>
+                        <span className="tabular-nums bar-tooltip-val">{formatRp(m.inc)}</span>
+                      </div>
+                      <div className="bar-tooltip-row">
+                        <span className="bar-tooltip-label">
+                          <span className="bar-tooltip-dot" style={{ background: '#F87171' }} />
+                          Keluar
+                        </span>
+                        <span className="tabular-nums bar-tooltip-val">{formatRp(m.exp)}</span>
+                      </div>
+                    </div>
+
+                    <div className="bar-pair">
+                      <div className="bar-stick bar-in" style={{ height: `${hIn}px` }} />
+                      <div className="bar-stick bar-out" style={{ height: `${hOut}px` }} />
+                    </div>
+                    <span className="bar-month">{m.label}</span>
                   </div>
-                  <span className="bar-month">{m.label}</span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -467,12 +585,12 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {/* Mobile Card View (< 640px): Max 5 items per page with pagination */}
+        {/* Mobile Card View (< 640px): 5 latest transactions, no pagination */}
         <div className="mobile-only-list">
-          {mobilePaginatedTx.length === 0 ? (
+          {recentTransactions.length === 0 ? (
             <div className="mobile-empty-box">Belum ada riwayat transaksi.</div>
           ) : (
-            mobilePaginatedTx.map((t) => {
+            recentTransactions.map((t) => {
               const pocket = state.pockets.find((p) => p.id === t.pocketId);
               const author = state.users.find((u) => u.id === t.userId);
               const isTransfer = t.type === 'transfer_in' || t.type === 'transfer_out';
@@ -513,59 +631,6 @@ export default function DashboardPage() {
               );
             })
           )}
-
-          {sortedTransactions.length > MOBILE_TX_PAGE_SIZE ? (
-            <div className="pagination-bar" style={{ marginTop: '6px' }}>
-              <div className="pagination-info tabular-nums">
-                Menampilkan <strong>{mobileRangeStart}–{mobileRangeEnd}</strong> dari{' '}
-                <strong>{sortedTransactions.length}</strong> transaksi
-              </div>
-
-              <div
-                className="pagination-controls"
-                role="navigation"
-                aria-label="Navigasi Riwayat Transaksi Mobile"
-              >
-                <button
-                  type="button"
-                  className="page-btn"
-                  disabled={safeMobilePage <= 1}
-                  onClick={() => setMobileTxPage((p) => Math.max(1, p - 1))}
-                  aria-label="Halaman sebelumnya"
-                >
-                  <Icon name="chevronLeft" className="ico-action" strokeWidth={2.2} />
-                </button>
-
-                {getMobilePageNumbers(safeMobilePage, mobileTotalPages).map((item, idx) =>
-                  item === 'ellipsis' ? (
-                    <span key={`m-ellipsis-${idx}`} className="page-ellipsis">
-                      …
-                    </span>
-                  ) : (
-                    <button
-                      key={`m-page-${item}`}
-                      type="button"
-                      className={`page-btn tabular-nums ${safeMobilePage === item ? 'active' : ''}`}
-                      aria-current={safeMobilePage === item ? 'page' : undefined}
-                      onClick={() => setMobileTxPage(item)}
-                    >
-                      {item}
-                    </button>
-                  )
-                )}
-
-                <button
-                  type="button"
-                  className="page-btn"
-                  disabled={safeMobilePage >= mobileTotalPages}
-                  onClick={() => setMobileTxPage((p) => Math.min(mobileTotalPages, p + 1))}
-                  aria-label="Halaman berikutnya"
-                >
-                  <Icon name="chevronRight" className="ico-action" strokeWidth={2.2} />
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
 
         {/* Desktop Table View (>= 640px) */}

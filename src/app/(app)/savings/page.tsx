@@ -39,53 +39,39 @@ export default function SavingsPage() {
 
   return (
     <div className="stack-section">
-      <div
-        className="card"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '14px',
-        }}
-      >
+      <div className="savings-hero">
         <div>
-          <div className="kpi-label">Total Saldo Seluruh Kantong</div>
-          <div
-            className="tabular-nums"
-            style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-jet)', marginTop: '2px' }}
-          >
-            {formatRp(total)}
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-muted)', marginTop: '2px' }}>
+          <div className="savings-hero-label">Total Saldo Seluruh Kantong</div>
+          <div className="savings-hero-amount tabular-nums">{formatRp(total)}</div>
+          <div className="savings-hero-sub tabular-nums">
             {state.pockets.length} kantong tabungan aktif
           </div>
         </div>
 
         {isAdmin ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="savings-hero-actions">
             <button
               type="button"
-              className="btn btn-white btn-sm"
+              className="btn btn-hero-glass"
               onClick={() => handleOpenTransfer(null)}
             >
-              <Icon name="transactions" className="ico-btn" />
+              <Icon name="transactions" className="ico-action" />
               <span>Pindah Saldo</span>
             </button>
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-hero-solid"
               onClick={() => {
                 setEditingPocket(null);
                 setPocketModalOpen(true);
               }}
             >
-              <Icon name="plus" className="ico-btn" />
-              <span>Buat Tabungan Baru</span>
+              <Icon name="plus" className="ico-action" />
+              <span>Buat Tabungan</span>
             </button>
           </div>
         ) : (
-          <span className="pill pill-subtle">Mode Lihat (Member)</span>
+          <span className="savings-hero-sub">Mode Lihat (Member)</span>
         )}
       </div>
 

@@ -5,6 +5,8 @@ import {
   formatDateID,
   formatMonthYearID,
   formatRp,
+  getActivePaydayYearMonth,
+  getPaydayCycleForMonth,
   getTotalGoldGrams,
   getTotalGoldValue,
   getTotalSavings,
@@ -12,6 +14,7 @@ import {
 import { useApp } from '@/context/AppContext';
 import { ApiClientError, downloadMonthlyReportPdf } from '@/services/apiClient';
 import { Icon } from '@/components/ui/Icon';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Select } from '@/components/ui/Select';
 import { MonthPicker } from '@/components/ui/MonthPicker';
 import type { ReportFilters } from '@/types/finance';
@@ -19,13 +22,21 @@ import type { ReportFilters } from '@/types/finance';
 export default function ReportsPage() {
   const { state, showToast } = useApp();
 
-  const [filter, setFilter] = useState<ReportFilters>({
-    month: '2026-12',
+  const [filter, setFilter] = useState<ReportFilters>(() => ({
+    month: getActivePaydayYearMonth(),
     pocketId: 'all',
     userId: 'all',
-  });
+  }));
   const [generatedAt, setGeneratedAt] = useState('');
   const [exporting, setExporting] = useState(false);
+
+  const selectedCycle = useMemo(() => {
+    const [yearStr, monthStr] = filter.month.split('-');
+    const now = new Date();
+    const year = Number(yearStr) || now.getFullYear();
+    const month = Number(monthStr) || now.getMonth() + 1;
+    return getPaydayCycleForMonth(year, month);
+  }, [filter.month]);
 
   useEffect(() => {
     setGeneratedAt(
@@ -35,11 +46,11 @@ export default function ReportsPage() {
 
   const monthTx = useMemo(() => {
     return state.transactions
-      .filter((t) => t.date && t.date.startsWith(filter.month))
+      .filter((t) => t.date && t.date >= selectedCycle.startDate && t.date <= selectedCycle.endDate)
       .filter((t) => filter.pocketId === 'all' || t.pocketId === filter.pocketId)
       .filter((t) => filter.userId === 'all' || t.userId === filter.userId)
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [state.transactions, filter]);
+  }, [state.transactions, selectedCycle, filter.pocketId, filter.userId]);
 
   const incomeTx = useMemo(() => monthTx.filter((t) => t.type === 'income'), [monthTx]);
   const expenseTx = useMemo(() => monthTx.filter((t) => t.type === 'expense'), [monthTx]);
@@ -117,9 +128,10 @@ export default function ReportsPage() {
     setExporting(true);
     try {
       const [yearStr, monthStr] = filter.month.split('-');
+      const now = new Date();
       await downloadMonthlyReportPdf({
-        year: Number(yearStr) || 2026,
-        month: Number(monthStr) || 12,
+        year: Number(yearStr) || now.getFullYear(),
+        month: Number(monthStr) || now.getMonth() + 1,
         pocketId: filter.pocketId,
         userId: filter.userId,
       });
@@ -197,14 +209,16 @@ export default function ReportsPage() {
         <header className="a4-header-simple">
           <div className="a4-brand-simple">
             <div className="brand-logo-box a4-brand-logo">
-              <Icon name="brand" className="ico-brand" strokeWidth={2.1} />
+              <BrandLogo size={32} />
             </div>
             <span className="a4-brand-name">Celengan Kita</span>
           </div>
 
           <div className="a4-title-block">
             <h3 className="a4-doc-title">Laporan Keuangan Bulanan</h3>
-            <p className="a4-doc-period">Periode: {formatMonthYearID(filter.month)}</p>
+            <p className="a4-doc-period">
+              Periode: {formatMonthYearID(filter.month)} ({selectedCycle.rangeLabel})
+            </p>
           </div>
         </header>
 

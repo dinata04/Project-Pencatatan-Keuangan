@@ -28,7 +28,7 @@ export function PocketModal({ open, pocket, onClose }: PocketModalProps) {
     if (!open) return;
     setName(pocket ? pocket.name : '');
     setDesc(pocket ? pocket.desc : '');
-    setBalance('0');
+    setBalance(pocket ? String(pocket.balance ?? 0) : '0');
     setTarget(pocket ? String(pocket.target || '') : '');
     setTheme(pocket ? pocket.theme : 'mint');
     setIconName(pocket ? pocket.icon : 'shield');
@@ -43,7 +43,7 @@ export function PocketModal({ open, pocket, onClose }: PocketModalProps) {
       {
         name,
         desc,
-        balance: pocket ? undefined : Number(balance) || 0,
+        balance: Math.max(0, Number(balance) || 0),
         target: Number(target) || 0,
         theme,
         icon: iconName,
@@ -90,22 +90,20 @@ export function PocketModal({ open, pocket, onClose }: PocketModalProps) {
         </div>
 
         <div className="grid-2" style={{ gap: '12px', marginBottom: '16px' }}>
-          {!pocket ? (
-            <div>
-              <label htmlFor="pocket-balance" className="form-label">
-                Saldo Awal (Rp)
-              </label>
-              <input
-                id="pocket-balance"
-                type="number"
-                min={0}
-                step={1000}
-                value={balance}
-                onChange={(e) => setBalance(e.target.value)}
-                className="input-field tabular-nums"
-              />
-            </div>
-          ) : null}
+          <div>
+            <label htmlFor="pocket-balance" className="form-label">
+              Saldo Awal (Rp)
+            </label>
+            <input
+              id="pocket-balance"
+              type="number"
+              min={0}
+              step={1000}
+              value={balance}
+              onChange={(e) => setBalance(e.target.value)}
+              className="input-field tabular-nums"
+            />
+          </div>
           <div>
             <label htmlFor="pocket-target" className="form-label">
               Target Nominal (Opsional)

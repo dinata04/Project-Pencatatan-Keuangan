@@ -41,33 +41,37 @@ export default function GoldPage() {
   return (
     <div className="stack-section">
       <div className="gold-banner">
-        <div className="section-head" style={{ marginBottom: 0 }}>
-          <span className="pill pill-white">
-            <span className="role-dot dot-pulse" style={{ background: 'var(--emerald)' }} />
-            Harga Real-time • Diperbarui {state.goldLastUpdated}
-          </span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+        <div className="gold-banner-head">
+          <div className="gold-live-status">
+            <span className="gold-live-left">
+              <span className="role-dot dot-pulse" style={{ background: 'var(--emerald)' }} />
+              <span>Harga Live</span>
+            </span>
+            <span className="gold-live-time tabular-nums">{state.goldLastUpdated}</span>
+          </div>
+
+          <div className={`gold-banner-actions ${isAdmin ? 'has-two' : ''}`}>
             <button
               type="button"
-              className="btn btn-white btn-sm"
+              className="btn btn-white btn-sm gold-action-btn"
               disabled={syncingPrices}
               style={{ opacity: syncingPrices ? 0.7 : 1 }}
               onClick={handleSyncPrices}
             >
-              <Icon name="refresh" className="ico-btn" />
-              <span>{syncingPrices ? 'Menyinkronkan...' : 'Update Harga Live'}</span>
+              <Icon name="refresh" className="ico-action" />
+              <span>{syncingPrices ? 'Sinkron...' : 'Update Harga'}</span>
             </button>
             {isAdmin ? (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm gold-action-btn"
                 onClick={() => {
                   setEditingGold(null);
                   setGoldModalOpen(true);
                 }}
               >
-                <Icon name="plus" className="ico-btn" />
-                <span>Tambah Aset Emas</span>
+                <Icon name="plus" className="ico-action" />
+                <span>Tambah Emas</span>
               </button>
             ) : null}
           </div>

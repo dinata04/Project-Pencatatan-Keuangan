@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES } from '@/data/seed';
-import { formatDateID, formatRp } from '@/lib/format';
+import { formatDateID, formatRp, getPaydayCycle, getTodayLocalISO } from '@/lib/format';
 import { useApp } from '@/context/AppContext';
 import { Icon } from '@/components/ui/Icon';
 import { Select } from '@/components/ui/Select';
@@ -20,12 +20,15 @@ interface TxSimpleFilters {
 
 const PAGE_SIZE = 10;
 
-const INITIAL_FILTERS: TxSimpleFilters = {
-  startDate: '2026-12-01',
-  endDate: '2026-12-31',
-  category: 'all',
-  search: '',
-};
+function getInitialFilters(): TxSimpleFilters {
+  const cycle = getPaydayCycle();
+  return {
+    startDate: cycle.startDate,
+    endDate: getTodayLocalISO(),
+    category: 'all',
+    search: '',
+  };
+}
 
 function getPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
   if (total <= 7) {
@@ -44,7 +47,7 @@ function getPageNumbers(current: number, total: number): Array<number | 'ellipsi
 export default function TransactionsPage() {
   const { state, currentUser, isAdmin, openTransactionModal, deleteTransaction } = useApp();
 
-  const [filters, setFilters] = useState<TxSimpleFilters>(INITIAL_FILTERS);
+  const [filters, setFilters] = useState<TxSimpleFilters>(getInitialFilters);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewingReceipt, setViewingReceipt] = useState<Transaction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
@@ -128,7 +131,7 @@ export default function TransactionsPage() {
         </div>
 
         <div className="grid-filters grid-filters-4">
-          <div className="input-wrap">
+          <div className="input-wrap tx-filter-search">
             <span className="input-left-ico">
               <Icon name="search" className="ico-btn" />
             </span>
@@ -141,33 +144,39 @@ export default function TransactionsPage() {
             />
           </div>
 
-          <DatePicker
-            value={filters.startDate}
-            onChange={(val) => updateFilter('startDate', val)}
-            placeholder="Dari Tanggal"
-            title="Dari Tanggal"
-            ariaLabel="Dari Tanggal"
-            clearable
-          />
+          <div className="tx-filter-start">
+            <DatePicker
+              value={filters.startDate}
+              onChange={(val) => updateFilter('startDate', val)}
+              placeholder="Dari Tanggal"
+              title="Dari Tanggal"
+              ariaLabel="Dari Tanggal"
+              clearable
+            />
+          </div>
 
-          <DatePicker
-            value={filters.endDate}
-            onChange={(val) => updateFilter('endDate', val)}
-            placeholder="Sampai Tanggal"
-            title="Sampai Tanggal"
-            ariaLabel="Sampai Tanggal"
-            clearable
-          />
+          <div className="tx-filter-end">
+            <DatePicker
+              value={filters.endDate}
+              onChange={(val) => updateFilter('endDate', val)}
+              placeholder="Sampai Tanggal"
+              title="Sampai Tanggal"
+              ariaLabel="Sampai Tanggal"
+              clearable
+            />
+          </div>
 
-          <Select
-            ariaLabel="Filter Kategori"
-            value={filters.category}
-            onChange={(val) => updateFilter('category', val)}
-            options={[
-              { value: 'all', label: 'Semua Kategori' },
-              ...allCategories.map((c) => ({ value: c, label: c })),
-            ]}
-          />
+          <div className="tx-filter-category">
+            <Select
+              ariaLabel="Filter Kategori"
+              value={filters.category}
+              onChange={(val) => updateFilter('category', val)}
+              options={[
+                { value: 'all', label: 'Semua Kategori' },
+                ...allCategories.map((c) => ({ value: c, label: c })),
+              ]}
+            />
+          </div>
         </div>
 
         <div
@@ -230,7 +239,7 @@ export default function TransactionsPage() {
             type="button"
             className="btn btn-subtle btn-sm"
             onClick={() => {
-              setFilters(INITIAL_FILTERS);
+              setFilters(getInitialFilters());
               setCurrentPage(1);
             }}
           >

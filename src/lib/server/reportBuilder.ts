@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from './supabaseAdmin';
 import { fetchCachedGoldPrices } from './goldSync';
+import { getPaydayCycleForMonth } from '@/lib/format';
 import type { MonthlyReportPayload } from './pdfReport';
 
 const MONTH_ID = [
@@ -24,13 +25,13 @@ export function getMonthDateRange(year: number, month: number): {
   periodLabel: string;
 } {
   const mm = String(month).padStart(2, '0');
-  const lastDay = new Date(year, month, 0).getDate();
-  const dd = String(lastDay).padStart(2, '0');
+  const cycle = getPaydayCycleForMonth(year, month);
+  const asciiRange = cycle.rangeLabel.replace(/–/g, '-');
   return {
-    startDate: `${year}-${mm}-01`,
-    endDate: `${year}-${mm}-${dd}`,
+    startDate: cycle.startDate,
+    endDate: cycle.endDate,
     period: `${year}-${mm}`,
-    periodLabel: `${MONTH_ID[month - 1] || mm} ${year}`,
+    periodLabel: `${MONTH_ID[month - 1] || mm} ${year} (${asciiRange})`,
   };
 }
 

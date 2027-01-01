@@ -8,6 +8,7 @@ const updatePocketSchema = z
   .object({
     name: z.string().trim().min(1, 'Nama tabungan wajib diisi').max(100).optional(),
     description: z.string().max(500).nullable().optional(),
+    balance: z.coerce.number().int().min(0, 'Saldo tidak boleh negatif').optional(),
     target_amount: z.coerce
       .number()
       .int()
@@ -30,14 +31,6 @@ export async function PATCH(
     const { id } = await context.params;
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 
-    if (body && ('balance' in body || 'initial_balance' in body)) {
-      return apiError(
-        400,
-        'BALANCE_DIRECT_EDIT_FORBIDDEN',
-        'Saldo kantong tidak boleh diubah secara langsung. Gunakan endpoint Mutasi atau Pindah Saldo.'
-      );
-    }
-
     const parsed = updatePocketSchema.safeParse(body);
     if (!parsed.success) return validationError(parsed.error);
 
@@ -46,6 +39,7 @@ export async function PATCH(
     if (parsed.data.description !== undefined) {
       updates.description = parsed.data.description ? sanitizeText(parsed.data.description) : null;
     }
+    if (parsed.data.balance !== undefined) updates.balance = parsed.data.balance;
     if (parsed.data.target_amount !== undefined) updates.target_amount = parsed.data.target_amount;
     if (parsed.data.icon !== undefined) updates.icon = sanitizeText(parsed.data.icon);
     if (parsed.data.color !== undefined) updates.color = sanitizeText(parsed.data.color);
