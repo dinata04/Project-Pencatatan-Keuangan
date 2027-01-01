@@ -36,7 +36,12 @@ export type IconName =
   | 'eyeOff'
   | 'sun'
   | 'moon'
-  | 'reset';
+  | 'reset'
+  | 'mail'
+  | 'lock'
+  | 'arrowRight'
+  | 'bell'
+  | 'trendingUp';
 
 interface IconProps {
   name: IconName;
@@ -142,6 +147,41 @@ export function Icon({ name, className = 'ico-btn', strokeWidth = 2 }: IconProps
           <>
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
             <path d="M3 3v5h5" />
+          </>
+        );
+      case 'mail':
+        return (
+          <>
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+          </>
+        );
+      case 'lock':
+        return (
+          <>
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </>
+        );
+      case 'arrowRight':
+        return (
+          <>
+            <line x1="5" y1="12" x2="19" y2="12" />
+            <polyline points="12 5 19 12 12 19" />
+          </>
+        );
+      case 'bell':
+        return (
+          <>
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </>
+        );
+      case 'trendingUp':
+        return (
+          <>
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+            <polyline points="16 7 22 7 22 13" />
           </>
         );
       case 'printer':

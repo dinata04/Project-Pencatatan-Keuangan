@@ -70,7 +70,7 @@ export function GoldPriceSlider({ prices, variant }: GoldPriceSliderProps) {
                 <div className="gold-price-brand">{brand}</div>
                 <div className="gold-price-val-wrap">
                   <div className="tabular-nums gold-price-val">{formatRp(price)}</div>
-                  <div className="gold-price-unit">per gram</div>
+                  <div className="gold-price-unit">/gr</div>
                 </div>
               </div>
             ))
