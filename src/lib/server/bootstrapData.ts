@@ -49,6 +49,7 @@ interface RawUser {
   full_name: string;
   email?: string;
   role?: 'admin' | 'member';
+  family_status?: string | null;
   is_active?: boolean;
   last_login_at?: string | null;
 }
@@ -89,6 +90,7 @@ export function formatBootstrapData(authUser: AuthUser, raw: RpcBootstrapPayload
       full_name: authUser.full_name,
       email: authUser.email,
       role: authUser.role,
+      family_status: authUser.family_status || 'Kepala Keluarga',
       is_active: authUser.is_active,
       last_login_at: authUser.last_login_at,
     },
@@ -117,6 +119,7 @@ export function formatBootstrapData(authUser: AuthUser, raw: RpcBootstrapPayload
           full_name: u.full_name,
           email: u.email || '',
           role: u.role === 'admin' ? ('admin' as const) : ('member' as const),
+          family_status: u.family_status || 'Kepala Keluarga',
           is_active: u.is_active ?? true,
           last_login_at: u.last_login_at ?? null,
         }))
@@ -125,6 +128,7 @@ export function formatBootstrapData(authUser: AuthUser, raw: RpcBootstrapPayload
           full_name: u.full_name,
           email: '',
           role: 'member' as const,
+          family_status: u.family_status || 'Kepala Keluarga',
           is_active: true,
           last_login_at: null,
         })),

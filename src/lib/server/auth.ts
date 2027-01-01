@@ -63,6 +63,7 @@ export interface AuthUser {
   full_name: string;
   email: string;
   role: 'admin' | 'member';
+  family_status?: string | null;
   is_active: boolean;
   token_version: number;
   last_login_at: string | null;
@@ -358,7 +359,7 @@ export async function requireAuth(request: NextRequest): Promise<AuthCheckResult
   const supabase = getSupabaseAdmin();
   const { data: user, error } = await supabase
     .from('users')
-    .select('id, full_name, email, role, is_active, token_version, last_login_at')
+    .select('id, full_name, email, role, family_status, is_active, token_version, last_login_at')
     .eq('id', claims.sub)
     .maybeSingle();
 

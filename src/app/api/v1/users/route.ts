@@ -9,6 +9,7 @@ const createUserSchema = z.object({
   email: z.string().trim().email('Format email tidak valid').max(150),
   password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(100),
   role: z.enum(['admin', 'member']).default('member'),
+  family_status: z.enum(['Kepala Keluarga', 'Istri', 'Anak']).default('Kepala Keluarga'),
 });
 
 export async function GET(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('users')
-      .select('id, full_name, email, role, is_active, last_login_at, created_at, updated_at')
+      .select('id, full_name, email, role, family_status, is_active, last_login_at, created_at, updated_at')
       .order('created_at', { ascending: true });
 
     if (error) return mapRpcError(error);
@@ -51,9 +52,10 @@ export async function POST(request: NextRequest) {
         email,
         password_hash: passwordHash,
         role: parsed.data.role,
+        family_status: parsed.data.family_status,
         is_active: true,
       })
-      .select('id, full_name, email, role, is_active, last_login_at, created_at')
+      .select('id, full_name, email, role, family_status, is_active, last_login_at, created_at')
       .single();
 
     if (error) {

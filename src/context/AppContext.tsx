@@ -5,6 +5,7 @@ import { getInitials } from '@/lib/format';
 import { ApiClientError, apiRequest } from '@/services/apiClient';
 import type {
   AppState,
+  FamilyStatus,
   GoldAsset,
   GoldBrand,
   GoldPrices,
@@ -52,6 +53,7 @@ export interface SaveUserPayload {
   email: string;
   password?: string;
   role: User['role'];
+  familyStatus: FamilyStatus;
 }
 
 interface TransactionModalState {
@@ -65,6 +67,7 @@ interface ApiUser {
   full_name: string;
   email: string;
   role: 'admin' | 'member';
+  family_status?: string | null;
   is_active: boolean;
   last_login_at: string | null;
 }
@@ -157,12 +160,17 @@ function formatTimestampWIB(iso: string | null | undefined): string {
 }
 
 function mapApiUser(u: ApiUser): User {
+  const familyStatus: FamilyStatus =
+    u.family_status === 'Istri' || u.family_status === 'Anak'
+      ? u.family_status
+      : 'Kepala Keluarga';
   return {
     id: u.id,
     name: u.full_name,
     email: u.email,
     password: '',
     role: u.role === 'admin' ? 'Admin' : 'Member',
+    familyStatus,
     active: u.is_active,
     initials: getInitials(u.full_name),
     lastLogin: u.last_login_at ? formatTimestampWIB(u.last_login_at) : 'Belum pernah',
@@ -295,6 +303,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const pendingIdsRef = useRef<Map<string, Promise<string>>>(new Map());
   const resolvedIdsRef = useRef<Map<string, string>>(new Map());
   const sessionEpochRef = useRef(0);
+  const goldFetchedAtRef = useRef<string | null>(null);
+  const goldSyncInFlightRef = useRef(false);
 
   const makeTempId = (prefix: string) =>
     `temp-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -361,6 +371,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const finalUsers = hasActiveUser
       ? users.map((u) => (u.id === activeUser.id ? activeUser : u))
       : [activeUser, ...users];
+
+    goldFetchedAtRef.current = data.gold_fetched_at || null;
 
     setState({
       currentUserId: activeUser.id,
@@ -502,6 +514,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (editId) {
         const previous = state.pockets.find((p) => p.id === editId) || null;
         if (!previous) return false;
+        const nextBalance =
+          payload.balance !== undefined ? Math.max(0, Math.round(payload.balance)) : previous.balance;
 
         // Instant optimistic edit + instant toast (0ms)
         setState((prev) => ({
@@ -512,6 +526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   ...p,
                   name: cleanName,
                   desc: payload.desc || '',
+                  balance: nextBalance,
                   target: payload.target > 0 ? payload.target : 0,
                   theme: payload.theme,
                   icon: payload.icon,
@@ -529,6 +544,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               body: JSON.stringify({
                 name: cleanName,
                 description: payload.desc || null,
+                balance: nextBalance,
                 target_amount: payload.target > 0 ? payload.target : null,
                 icon: payload.icon,
                 color: payload.theme,
@@ -993,6 +1009,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const simulateLiveGoldPrices = useCallback(async () => {
+    if (goldSyncInFlightRef.current) return;
+    goldSyncInFlightRef.current = true;
     try {
       const res = await apiRequest<{
         prices: ApiGoldPrice[];
@@ -1000,6 +1018,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         price_source_status: string;
       }>('/api/v1/gold/prices/sync', { method: 'POST' });
 
+      goldFetchedAtRef.current = res.data.fetched_at;
       setState((prev) => ({
         ...prev,
         goldPrices: mapGoldPricesList(res.data.prices),
@@ -1012,8 +1031,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
     } catch (err) {
       handleApiFailure(err, 'Gagal memperbarui harga emas.');
+    } finally {
+      goldSyncInFlightRef.current = false;
     }
   }, [showToast, handleApiFailure]);
+
+  // Automatic real-time background gold price sync (on stale load, every 15 min, & on tab focus)
+  useEffect(() => {
+    if (!hydrated || !currentUser) return;
+
+    const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+
+    const isStale = () => {
+      const iso = goldFetchedAtRef.current;
+      if (!iso) return true;
+      const ts = new Date(iso).getTime();
+      return Number.isNaN(ts) || Date.now() - ts >= AUTO_SYNC_INTERVAL_MS;
+    };
+
+    const syncSilent = async () => {
+      if (goldSyncInFlightRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      goldSyncInFlightRef.current = true;
+      try {
+        const res = await apiRequest<{
+          prices: ApiGoldPrice[];
+          fetched_at: string;
+          price_source_status: string;
+        }>('/api/v1/gold/prices/sync', { method: 'POST' });
+
+        goldFetchedAtRef.current = res.data.fetched_at;
+        setState((prev) => ({
+          ...prev,
+          goldPrices: mapGoldPricesList(res.data.prices),
+          goldLastUpdated: formatTimestampWIB(res.data.fetched_at),
+        }));
+      } catch {
+        // Silent background sync: keep existing cached prices on transient network error
+      } finally {
+        goldSyncInFlightRef.current = false;
+      }
+    };
+
+    if (isStale()) {
+      void syncSilent();
+    }
+
+    const timerId = window.setInterval(() => {
+      if (isStale()) {
+        void syncSilent();
+      }
+    }, AUTO_SYNC_INTERVAL_MS);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && isStale()) {
+        void syncSilent();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [hydrated, currentUser]);
 
   // --- TRANSACTIONS (Instant 0ms Optimistic Create/Edit/Delete + Instant Toast + Rollback) ---
   const saveTransaction = useCallback(
@@ -1345,6 +1426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   name: cleanName,
                   email: cleanEmail,
                   role: payload.role,
+                  familyStatus: payload.familyStatus,
                   initials: getInitials(cleanName),
                 }
               : u
@@ -1361,6 +1443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 full_name: cleanName,
                 email: cleanEmail,
                 role,
+                family_status: payload.familyStatus,
               }),
             });
             const mapped = mapApiUser(res.data);
@@ -1388,6 +1471,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         email: cleanEmail,
         password: '',
         role: payload.role,
+        familyStatus: payload.familyStatus,
         active: true,
         initials: getInitials(cleanName),
         lastLogin: 'Belum pernah',
@@ -1408,6 +1492,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               email: cleanEmail,
               password: payload.password,
               role,
+              family_status: payload.familyStatus,
             }),
           });
           const mapped = mapApiUser(res.data);

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import type { User, UserRole } from '@/types/finance';
+import type { FamilyStatus, User, UserRole } from '@/types/finance';
 
 interface UserModalProps {
   open: boolean;
@@ -19,6 +19,7 @@ export function UserModal({ open, user, onClose }: UserModalProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('Member');
+  const [familyStatus, setFamilyStatus] = useState<FamilyStatus>('Kepala Keluarga');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function UserModal({ open, user, onClose }: UserModalProps) {
     setEmail(user ? user.email : '');
     setPassword('');
     setRole(user ? user.role : 'Member');
+    setFamilyStatus(user ? user.familyStatus : 'Kepala Keluarga');
     setSubmitting(false);
   }, [open, user]);
 
@@ -40,6 +42,7 @@ export function UserModal({ open, user, onClose }: UserModalProps) {
         email,
         password: user ? undefined : password,
         role,
+        familyStatus,
       },
       user?.id || null
     );
@@ -103,6 +106,22 @@ export function UserModal({ open, user, onClose }: UserModalProps) {
             />
           </div>
         ) : null}
+
+        <div className="form-group">
+          <label htmlFor="user-family-status" className="form-label">
+            Status
+          </label>
+          <Select
+            id="user-family-status"
+            value={familyStatus}
+            onChange={(val) => setFamilyStatus(val as FamilyStatus)}
+            options={[
+              { value: 'Kepala Keluarga', label: 'Kepala Keluarga' },
+              { value: 'Istri', label: 'Istri' },
+              { value: 'Anak', label: 'Anak' },
+            ]}
+          />
+        </div>
 
         <div className="form-group">
           <label htmlFor="user-role" className="form-label">

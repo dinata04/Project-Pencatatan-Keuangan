@@ -8,6 +8,7 @@ const updateUserSchema = z.object({
   full_name: z.string().trim().min(1).max(100).optional(),
   email: z.string().trim().email('Format email tidak valid').max(150).optional(),
   role: z.enum(['admin', 'member']).optional(),
+  family_status: z.enum(['Kepala Keluarga', 'Istri', 'Anak']).optional(),
   is_active: z.boolean().optional(),
 });
 
@@ -32,6 +33,7 @@ export async function PATCH(
       p_email: parsed.data.email ? parsed.data.email.toLowerCase() : null,
       p_role: parsed.data.role ?? null,
       p_is_active: parsed.data.is_active ?? null,
+      p_family_status: parsed.data.family_status ?? null,
     });
 
     if (error) return mapRpcError(error);
@@ -44,6 +46,7 @@ export async function PATCH(
         full_name: data.full_name,
         email: data.email,
         role: data.role,
+        family_status: data.family_status || 'Kepala Keluarga',
         is_active: data.is_active,
         last_login_at: data.last_login_at,
         created_at: data.created_at,

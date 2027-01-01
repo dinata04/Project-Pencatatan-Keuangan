@@ -1,4 +1,5 @@
 export type UserRole = 'Admin' | 'Member';
+export type FamilyStatus = 'Kepala Keluarga' | 'Istri' | 'Anak';
 
 export type PocketTheme = 'mint' | 'lavender' | 'sky' | 'gold';
 
@@ -17,6 +18,7 @@ export interface User {
   email: string;
   password: string;
   role: UserRole;
+  familyStatus: FamilyStatus;
   active: boolean;
   initials: string;
   lastLogin: string;
